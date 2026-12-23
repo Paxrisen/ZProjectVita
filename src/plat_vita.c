@@ -39,6 +39,7 @@ u32 plat_lcid(void) {
 /* ---- Eingabe
  * linker Stick/Steuerkreuz: Zeiger (L halten = langsam), Kreuz: linke Maustaste, Kreis: rechte, rechter Stick: Karte scrollen
  * Dreieck/Viereck: Zoom hinein/hinaus
+ * Select: Oberflaeche Original/Modern
  * Start: Esc (Pausemenue), Touch vorne: direkt antippen/ziehen. Rueckseite aus. */
 static float cx = Z_VW / 2, cy = Z_VH / 2; static int showc = 1, edge, tch, tx, ty, tstage;
 static u32 oldb; static u64 lastt;
@@ -62,6 +63,7 @@ static void input(void) {
     if (up & SCE_CTRL_CROSS) push(0x402, cx, cy, 1, 0);
     if (dn & SCE_CTRL_CIRCLE) push(0x401, cx, cy, 3, 0);
     if (up & SCE_CTRL_CIRCLE) push(0x402, cx, cy, 3, 0);
+    if (dn & SCE_CTRL_SELECT) z_want_ui = 1;
     if (dn & SCE_CTRL_TRIANGLE) z_want_zoom = 1;
     if (dn & SCE_CTRL_SQUARE) z_want_zoom = -1;
     if (dn & SCE_CTRL_START) push(0x300, 0, 0, 0, 41);

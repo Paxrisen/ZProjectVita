@@ -50,6 +50,8 @@ def dec(a):
         _cache[a] = r
     return r
 
+# Diese Funktionen ersetzt src/z_ui.c (f_xxx); das Original heisst dann o_xxx
+HOOK = {0x46ade0, 0x468fc0, 0x469450, 0x46a1a0, 0x4688b0, 0x46a3c0, 0x4662a0, 0x4666c0, 0x465cb0}
 STOP = {'ret', 'int3', 'hlt', 'ud2'}
 tabstart = set()
 def table(t):
@@ -83,7 +85,7 @@ def explore(entry, funcs):
     return seen
 
 def discover():
-    funcs = {B + pe.OPTIONAL_HEADER.AddressOfEntryPoint}
+    funcs = {B + pe.OPTIONAL_HEADER.AddressOfEntryPoint} | HOOK
     for r in rel:
         if not intext(r) and intext(rd(r)): funcs.add(rd(r))
     todo = list(funcs); 
@@ -511,7 +513,7 @@ class Fn:
         u = [r for r in R32 if r in s.used]; w = [r for r in R32 if r in s.wr]
         sv = ''.join('cpu.%s=%s;' % (r, r) for r in w); ld = ''.join('%s=cpu.%s;' % (r, r) for r in u)
         sa = ''.join('cpu.%s=%s;' % (r, r) for r in u)
-        o = 'void f_%x(void){\n' % s.e
+        o = 'void %s_%x(void){\n' % ('o' if s.e in HOOK and not BLK and '--ohne-haken' not in sys.argv else 'f', s.e)
         if u: o += 'u32 ' + ','.join('%s=cpu.%s' % (r, r) for r in u) + ';\n'
         by = collections.defaultdict(list)
         for n, ty in s.tmp.items(): by[ty].append(n + ('=0' if n in ('cf', 'pf', 'zf', 'sf', 'of') else ''))
@@ -553,7 +555,7 @@ def main():
     flush()
     if BLK: open(os.path.join(OUT, 'marks.inc'), 'w').write(''.join('{0x%x,%d},\n' % (a - B, v) for a, v in sorted(mark.items())))
     with open(os.path.join(OUT, 'z_funcs.h'), 'w') as h:
-        h.write(''.join('void f_%x(void);\n' % e for e in F))
+        h.write(''.join('void f_%x(void);\n' % e for e in F) + ''.join('void o_%x(void);\n' % e for e in sorted(HOOK)))
         h.write(''.join('void %s(void);\n' % n for n in sorted({cident(n) for _, _, n in imports})))
     with open(os.path.join(OUT, 'z_table.c'), 'w') as h:
         h.write('#include "z_rt.h"\n#include "z_funcs.h"\n#include "z_table.h"\n')

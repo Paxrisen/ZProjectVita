@@ -3,7 +3,7 @@
 set -e
 EXE=$1; N=${2:-60}; J=$(nproc)
 U=$(python3 -c "import unicorn,os;print(os.path.dirname(unicorn.__file__))")
-python3 tools/recomp_z.py "$EXE" gen
+python3 tools/recomp_z.py "$EXE" gen --ohne-haken   # danach fuer das Spiel neu erzeugen
 mkdir -p build/x
 F="-DZTEST -DZ_FIXED_IMG=0x31230000 -O1 -fno-strict-aliasing -fwrapv -ffp-contract=off -w -Isrc -Igen -I$U/include"
 ls gen/*.c tests/difftest/difftest.c | xargs -P"$J" -I{} sh -c "gcc $F -c {} -o build/x/\$(basename {} .c).o"

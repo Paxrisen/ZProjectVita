@@ -35,7 +35,12 @@ extern int plat_w, plat_h;           /* echte Bildgroesse */
 extern const char *z_base;           /* Datenordner, mit / am Ende */
 typedef struct { u32 ar, arv, el, elv, up, upb, bind, gen, real, elx; } ZStat; extern ZStat zst;   /* Zaehler pro Bild */
 void z_gl_frame(void);      /* vor dem Bildwechsel */
-void z_zoom_step(int d); void z_port_frame(void); extern int z_zoom_i, z_want_zoom;
+void z_zoom_step(int d); void z_port_frame(void); extern int z_zoom_i, z_want_zoom, z_want_ui, z_ui_on;
+/* Zeichenhilfen (z_gl.c) und Oberflaeche (z_ui.c) */
+extern float z_tx, z_ty, z_tw, z_th; extern int z_supp; void z_target(float x, float y, float w, float h);
+void z_ui_begin(void); void z_ui_end(void); int z_ui_image(int id, const u32 *px, int w, int h);
+void z_ui_draw(int id, float sx, float sy, float sw, float sh, float x, float y, float w, float h);
+int z_ui_event(ZEvent *e); void z_ui_frame(int inlevel); int z_ui_ready(void);
 int z_gl_replay(void);     /* letztes Bild noch einmal zeichnen */
 void z_draw_cursor(int x, int y);
 /* Mixer */

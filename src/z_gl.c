@@ -133,7 +133,15 @@ int z_gl_replay(void) {
 }
 static void bind(u32 id) { cur = id; }
 /* alle Zeichenbefehle des Spiels: Punkte einsammeln (idx = 0: fortlaufend ab first) */
+#ifdef Z_TRACE_SEQ
+#include <execinfo.h>
+int z_bt;
+#endif
 static void draw(u32 mode, int n, u32 idx, int first) {
+#ifdef Z_TRACE_SEQ
+    if (z_bt) { void *b[24]; int c = backtrace(b, 24); fprintf(stderr, "BT %u %d %.0f,%.0f", mode, n, MF(vp.a[3] + 8 * (idx ? M16(idx) : (u32)first)), MF(vp.a[3] + 8 * (idx ? M16(idx) : (u32)first) + 4)); for (int k = 2; k < c; k++) fprintf(stderr, " %lx", (long)(uintptr_t)b[k]); fprintf(stderr, "\n"); }
+#endif
+    if (z_supp) return;
     if (n <= 0 || n > 1024) { if (n > 0) z_log("Zeichnen: %d Punkte", n); return; }
     if (vp.a[0] != 2 || vp.a[1] != 0x1406 || tp.a[0] != 2 || tp.a[1] != 0x1406) { z_log("Zeichnen: unerwartetes Format"); return; }
     u32 vs = vp.a[2] ? vp.a[2] : 8, ts = tp.a[2] ? tp.a[2] : 8, tex = 0; static float p[2048], q[2048]; const Slot *s = 0;
@@ -157,14 +165,19 @@ static void draw(u32 mode, int n, u32 idx, int first) {
     }
     flush(); if (tex) rbind(tex); draw_own(mode, p, q, n);
 }
-static void sc(int *x, int *y, int *w, int *h) {   /* Rechteck ganzzahlig umrechnen, Raender mitnehmen */
-    int x1 = *x + *w, y1 = *y + *h;
-    *x = *x * plat_w / Z_VW; *y = *y * plat_h / z_gh; x1 = (x1 * plat_w + Z_VW - 1) / Z_VW; y1 = (y1 * plat_h + z_gh - 1) / z_gh;
+/* Wohin das Spielbild gezeichnet wird (Pixel, y von oben). Mit Original-Leisten kleiner als der Bildschirm */
+float z_tx, z_ty, z_tw = 960, z_th = 544; int z_supp;
+static void sc(int *x, int *y, int *w, int *h) {   /* Rechteck umrechnen, Raender mitnehmen */
+    float fx = z_tw / Z_VW, fy = z_th / z_gh, by = plat_h - z_ty - z_th;      /* by: Unterkante, GL zaehlt von unten */
+    int x1 = (int)ceilf(z_tx + (*x + *w) * fx - .01f), y1 = (int)ceilf(by + (*y + *h) * fy - .01f);
+    *x = (int)floorf(z_tx + *x * fx + .01f); *y = (int)floorf(by + *y * fy + .01f);
     *x = *x < 0 ? 0 : *x; *y = *y < 0 ? 0 : *y; x1 = x1 > plat_w ? plat_w : x1; y1 = y1 > plat_h ? plat_h : y1;
     *w = x1 > *x ? x1 - *x : 0; *h = y1 > *y ? y1 - *y : 0;
 }
 void imp_glScissor(void) { SEQ(glScissor) begin(); flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); cmd(C_SCI, 0, 0, x, y, w, h); RETS(0, 4); }
-void imp_glViewport(void) { SEQ(glViewport) begin(); flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); cmd(C_VP, 0, 0, x, y, w, h); RETS(0, 4); }
+/* Zielbereich wechseln: ganzes Spielbild nach (x,y,w,h), darf ueber den Bildschirm hinausragen */
+void z_target(float x, float y, float w, float h) { flush(); z_tx = x; z_ty = y; z_tw = w; z_th = h; cmd(C_VP, 0, 0, (int)lroundf(x), (int)lroundf(plat_h - y - h), (int)lroundf(w), (int)lroundf(h)); }
+void imp_glViewport(void) { SEQ(glViewport) begin(); z_target(z_tx, z_ty, z_tw, z_th); RETS(0, 4); }   /* z_vp: Spiel nimmt immer das ganze Fenster */
 void imp_glBindTexture(void) { SEQ(glBindTexture) begin(); zst.bind++; if (A(0) == 0xde1) bind(A(1)); RETS(0, 2); }
 void imp_glTexImage2D(void) {
     SEQ(glTexImage2D) begin(); s32 w = A(3), h = A(4); u32 px = A(8);
@@ -222,4 +235,30 @@ void z_draw_cursor(int cx, int cy) {
     }
     glMatrixMode(0x1701); glPopMatrix(); glMatrixMode(0x1700); glPopMatrix();
     glColor4f(col[0], col[1], col[2], col[3]); if (en_tex) glEnable(0xde1); if (en_sc) glEnable(0xc11);
+}
+
+/* ---- Eigene Oberflaeche: Bilder in Bildschirmpunkten 960x544 */
+static Slot ui[400]; static int nui; static float uc[4]; static int utex, usci;
+void z_ui_begin(void) {
+    begin(); flush(); memcpy(uc, col, 16); utex = en_tex; usci = en_sc; static const float o[6] = {0, 960, 544, 0, -1, 1}, w[4] = {1, 1, 1, 1};
+    cmd(C_VP, 0, 0, 0, 0, plat_w, plat_h); cmd(C_DIS, 0, 0, 0xc11, 0, 0, 0); cmd(C_EN, 0, 0, 0xde1, 0, 0, 0); cmd(C_EN, 0, 0, 0xbe2, 0, 0, 0); cmd(C_COL, w, 4, 0, 0, 0, 0);
+    cmd(C_MM, 0, 0, 0x1701, 0, 0, 0); cmd(C_PUSH, 0, 0, 0, 0, 0, 0); cmd(C_ID, 0, 0, 0, 0, 0, 0); cmd(C_ORTHO, o, 6, 0, 0, 0, 0);
+    cmd(C_MM, 0, 0, 0x1700, 0, 0, 0); cmd(C_PUSH, 0, 0, 0, 0, 0, 0); cmd(C_ID, 0, 0, 0, 0, 0, 0);
+}
+void z_ui_end(void) {
+    flush(); cmd(C_MM, 0, 0, 0x1701, 0, 0, 0); cmd(C_POP, 0, 0, 0, 0, 0, 0); cmd(C_MM, 0, 0, 0x1700, 0, 0, 0); cmd(C_POP, 0, 0, 0, 0, 0, 0);
+    cmd(C_COL, uc, 4, 0, 0, 0, 0); if (!utex) cmd(C_DIS, 0, 0, 0xde1, 0, 0, 0); if (usci) cmd(C_EN, 0, 0, 0xc11, 0, 0, 0);
+    z_target(z_tx, z_ty, z_tw, z_th);
+}
+/* Bild anlegen (RGBA, hoechstens 256x256) bzw. mit id >= 0 ersetzen */
+int z_ui_image(int id, const u32 *px, int w, int h) {
+    begin(); if (id < 0) { if (nui == 400) return -1; id = nui++; } else if (ui[id].pg && nfq < NTEX) { freeq[nfq].s = ui[id]; freeq[nfq++].fr = frameno; }
+    ui[id] = slot_alloc(w, h); if (ui[id].pg) slot_write(ui[id], px); return id;
+}
+void z_ui_draw(int id, float sx, float sy, float sw, float sh, float x, float y, float w, float h) {     /* Teil (s*) des Bildes nach (x,y,w,h) */
+    if (id < 0 || !ui[id].pg) return;
+    const Slot *s = &ui[id]; u32 tex = page[s->pg - 1]; if (tex != btex || nbv + 6 > NBV) flush();
+    btex = tex; float u0 = (s->x + sx) / PG, v0 = (s->y + sy) / PG, u1 = (s->x + sx + sw) / PG, v1 = (s->y + sy + sh) / PG;
+    float P_[12] = {x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h}, T_[12] = {u0, v0, u1, v0, u0, v1, u1, v0, u1, v1, u0, v1};
+    memcpy(bp + 2 * nbv, P_, 48); memcpy(bt + 2 * nbv, T_, 48); nbv += 6;
 }

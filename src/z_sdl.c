@@ -35,7 +35,7 @@ void imp_SDL_GetTicks(void) {
     RET(now);
 }
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
-    ZEvent e; u32 p = A(0); if (!plat_poll(&e)) { RET(0); return; }
+    ZEvent e; u32 p = A(0); do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e));
     e.y = e.y * z_gh / Z_VH;
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
         if (e.type == 0x300 || e.type == 0x301) { M8(p + 12) = e.type == 0x300; M32(p + 16) = e.sc; }

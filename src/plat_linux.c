@@ -38,7 +38,7 @@ void plat_swap(void) {
     { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real);  }
     if (getenv("Z_PROF") && atoi(getenv("Z_PROF")) == frame) prof_start();
 #ifdef Z_TRACE_SEQ
-    { extern int z_seq; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
+    { extern int z_seq, z_bt; z_bt = getenv("Z_BT") && atoi(getenv("Z_BT")) == frame + 1; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
 #endif
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
     for (int k = 0; k < (nl > 64 ? 64 : nl); k++) if (later[k].at == frame) push(later[k].t, later[k].x, later[k].y, later[k].b, later[k].sc);
@@ -47,6 +47,8 @@ void plat_swap(void) {
         if (f == frame) {
             if (a == 's') { sscanf(p + n, ",%199[^;]", nm); shot(nm); }
             else if (a == 'p') { sscanf(p + n, ",%199[^;]", nm); char b[220]; snprintf(b, sizeof b, "%s.1", nm); shot(b); int r = z_gl_replay(); if (lx >= 0) z_draw_cursor(lx, ly); shot(nm); fprintf(stderr, "replay %d\n", r); }
+            else if (a == 'w') { unsigned ad, v; sscanf(p + n, ",%x,%x", &ad, &v); M32(IMG + ad - 0x400000) = v; }   /* Speicher setzen */
+            else if (a == 'u') z_want_ui = 1;
             else if (a == 'z') { sscanf(p + n, ",%d", &x); z_zoom_step(x); }
             else if (a == 'v') { fprintf(stderr, "v%d:", frame); for (u32 q = 0x222cb0; q < 0x222d20; q += 2) fprintf(stderr, " %d", *(s16 *)P(IMG + q)); fprintf(stderr, "\n"); }
             else if (a == 'h') { sscanf(p + n, ",%199[^;]", nm); FILE *f = fopen(nm, "wb"); fwrite((void *)P(IMG + 0x77000), 1, 0x20c400, f); fclose(f); }
