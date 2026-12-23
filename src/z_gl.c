@@ -56,7 +56,9 @@ static void track(u32 c, int on) { if (c == 0xde1) en_tex = on; else if (c == 0x
  * PC-Treiber zeichnen dann einfach nichts, vitaGL stuerzt ab. Deshalb hier Buch fuehren und solche Zeichenbefehle auslassen. */
 #define NTEX 16384
 static u8 tst[NTEX]; static u32 cur;      /* tst: 0 unbekannt, 1 angelegt, 2 Bild vorhanden */
-static int skipped;
+static int skipped; static u32 tsz[NTEX]; u32 z_tex_live;      /* Bytes der grossen Texturen */
+static void tsize(u32 id, u32 n) { z_tex_live += n - tsz[id]; tsz[id] = n; }
+int z_tex_count(int *own) { int n = 0; *own = 0; for (int k = 0; k < NTEX; k++) { n += tst[k] != 0; *own += tsz[k] != 0; } return n; }
 ZStat zst;
 /* ---- Sammeltextur und Buendelung ----
  * Das Spiel zeichnet pro Bild rund 2700 Kacheln, jede mit eigener kleiner Textur und eigenem Zeichenbefehl (vitaGL: ~500 ms).
@@ -187,17 +189,17 @@ void imp_glTexImage2D(void) {
     slot_free(cur);                                   /* alter Platz wird erst nach einigen Bildern neu benutzt */
     if (px && w <= AMAX && h <= AMAX && A(6) == 0x1908 && A(7) == 0x1401) {
         Slot s = slot_alloc(w, h);
-        if (s.pg) { slot[cur] = s; slot_write(s, PTR(px)); tst[cur] = 2; RETS(0, 9); return; }
+        if (s.pg) { slot[cur] = s; slot_write(s, PTR(px)); tst[cur] = 2; tsize(cur, 0); RETS(0, 9); return; }
     }
     if (nbv && btex == cur) flush();
-    rbind(cur); glTexImage2D(0xde1, 0, 0x1908, w, h, 0, A(6), A(7), px ? PTR(px) : 0); params(); tst[cur] = 2; RETS(0, 9);
+    rbind(cur); glTexImage2D(0xde1, 0, 0x1908, w, h, 0, A(6), A(7), px ? PTR(px) : 0); params(); tst[cur] = 2; tsize(cur, w * h * 4); RETS(0, 9);
 }
 void imp_glTexParameteri(void) { SEQ(glTexParameteri) RETS(0, 3); }
 void imp_glBlendFunc(void) { SEQ(glBlendFunc) begin(); flush(); cmd(C_BLF, 0, 0, A(0), A(1), 0, 0); RETS(0, 2); }
 void imp_glEnable(void) { SEQ(glEnable) begin(); u32 c = A(0); if (!(c == 0xde1 && en_tex) && !(c == 0xc11 && en_sc)) { flush(); track(c, 1); cmd(C_EN, 0, 0, c, 0, 0, 0); } RETS(0, 1); }
 void imp_glDisable(void) { SEQ(glDisable) begin(); u32 c = A(0); if (!(c == 0xde1 && !en_tex) && !(c == 0xc11 && !en_sc)) { flush(); track(c, 0); cmd(C_DIS, 0, 0, c, 0, 0, 0); } RETS(0, 1); }
 void imp_glGenTextures(void) { SEQ(glGenTextures) u32 n = A(0), p = A(1); zst.gen += n; glGenTextures(n, PTR(p)); for (u32 k = 0; k < n; k++) { u32 id = M32(p + 4 * k); if (id < NTEX) tst[id] = 1; } RETS(0, 2); }
-void imp_glDeleteTextures(void) { SEQ(glDeleteTextures) begin(); u32 n = A(0), p = A(1); for (u32 k = 0; k < n; k++) { GLuint id = M32(p + 4 * k); if (id && id < NTEX && tst[id]) { if (nbv && btex == id) flush(); slot_free(id); tst[id] = 0; if (cur == id) cur = 0; if (real == id) rbind(0); glDeleteTextures(1, &id); } } RETS(0, 2); }
+void imp_glDeleteTextures(void) { SEQ(glDeleteTextures) begin(); u32 n = A(0), p = A(1); for (u32 k = 0; k < n; k++) { GLuint id = M32(p + 4 * k); if (id && id < NTEX && tst[id]) { if (nbv && btex == id) flush(); slot_free(id); tsize(id, 0); tst[id] = 0; if (cur == id) cur = 0; if (real == id) rbind(0); glDeleteTextures(1, &id); } } RETS(0, 2); }
 void imp_glEnableClientState(void) { SEQ(glEnableClientState) glEnableClientState(A(0)); RETS(0, 1); }
 void imp_glClear(void) { SEQ(glClear) begin(); flush(); cmd(C_CLR, 0, 0, A(0), 0, 0, 0); RETS(0, 1); }
 void imp_glClearColor(void) { SEQ(glClearColor) glClearColor(AF(0), AF(1), AF(2), AF(3)); RETS(0, 4); }

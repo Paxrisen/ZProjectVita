@@ -56,6 +56,7 @@ void plat_present(void) {
             else if (a == 'p') { sscanf(p + n, ",%199[^;]", nm); char b[220]; snprintf(b, sizeof b, "%s.1", nm); shot(b); int r = z_gl_replay(); if (lx >= 0) z_draw_cursor(lx, ly); shot(nm); fprintf(stderr, "replay %d\n", r); }
             else if (a == 'g') { unsigned ad; char *z = p + n; fprintf(stderr, "g%d:", frame); while (sscanf(z, ",%x", &ad) == 1) { fprintf(stderr, " %x=%d", ad, *(s16 *)P(IMG + ad - 0x400000)); z = strchr(z + 1, ','); if (!z || (strchr(p, ';') && z > strchr(p, ';'))) break; } fprintf(stderr, "\n"); }   /* Werte anzeigen */
             else if (a == 'f') { unsigned ad; sscanf(p + n, ",%x", &ad); CPU sv = cpu; cpu.ecx = 0; z_guest_call(IMG + ad - 0x400000, 0, 0); cpu = sv; }   /* Spielfunktion rufen: 4228f0 = Sieg, 422850 = Niederlage */
+            else if (a == 'l') { int v = 1; sscanf(p + n, ",%d", &v); *(s16 *)P(IMG + 0x222c7a) = v; }      /* Level setzen (waehrend des Videos vor dem Level) */
             else if (a == 'w') { unsigned ad, v; sscanf(p + n, ",%x,%x", &ad, &v); M32(IMG + ad - 0x400000) = v; }   /* Speicher setzen */
             else if (a == 'b') { int d = 2; sscanf(p + n, ",%x,%d", &pad.b, &d); padoff = frame + d; }      /* Vita-Tasten (Maske) fuer d Bilder */
             else if (a == 't') { sscanf(p + n, ",%d,%d", &x, &y); pad.touch = 1; pad.tx = x * 2; pad.ty = y * 2; padoff = frame + 2; }
@@ -73,6 +74,19 @@ void plat_present(void) {
         }
         p = strchr(p, ';'); if (p) p++;
     }
+    /* Z_KETTE=bildmuster: ganze Kampagne durchlaufen. Je Level Z_LEVELBILDER Bilder spielen (mit Zufallsklicks), Bildschirmfoto, Sieg ausloesen, weiterklicken */
+    { static int on = -1, n, w, last; static u32 z = 99; const char *pat = getenv("Z_KETTE"); if (on < 0) on = pat != 0; int dur = getenv("Z_LEVELBILDER") ? atoi(getenv("Z_LEVELBILDER")) : 400;
+      if (on && frame > 240) {
+        int lv = *(s16 *)P(IMG + 0x222c7a), x = -1, y = 0; char b[300];
+        if (z_ui_can() && lv != last) { w = 0; n++; z = z * 1103515245u + 12345;
+            if (n > 40 && n % 9 == 0 && n < dur - 40) { x = 150 + (z >> 8) % 640; y = 60 + (z >> 20) % 400; }
+            if (n == dur - 20) { snprintf(b, sizeof b, pat, lv); shot(b); FILE *q = fopen("/proc/self/statm", "r"); long a1 = 0, a2 = 0; if (q) { if (fscanf(q, "%ld %ld", &a1, &a2)) {} fclose(q); } { extern u32 z_heap_live, z_heap_n, z_tex_live; extern int z_tex_count(int *); int own, tn = z_tex_count(&own); extern int z_files_open(size_t *); size_t fb; int fn = z_files_open(&fb); fprintf(stderr, "offene Dateien %d, %zu KB\n", fn, fb >> 10); fprintf(stderr, "KETTE Level %d Prozess %ld MB, Spiel %.1f MB in %u Stuecken, Texturen %d, davon %d grosse %.1f MB\n", lv, a2 / 256, z_heap_live / 1048576., z_heap_n, tn, own, z_tex_live / 1048576.); } }
+            if (n == dur) { CPU sv = cpu; cpu.ecx = 0; z_guest_call(IMG + 0x228f0 , 0, 0); cpu = sv; }
+            if (n > dur + 600) { fprintf(stderr, "KETTE Level %d haengt\n", lv); exit(3); }
+        } else { if (n) { last = z_ui_can() ? last : lv - 1; n = 0; } w++; if (w % 60 == 10) { x = 480; y = 411; } if (w % 60 == 40) { x = 43; y = 33; }
+            if (lv > 20 && w > 900) { snprintf(b, sizeof b, pat, 99); shot(b); fprintf(stderr, "KETTE fertig Bild %d\n", frame); exit(0); } if (w > 6000) { fprintf(stderr, "KETTE Ende ohne Level, lv %d\n", lv); shot("/tmp/lv/haengt.ppm"); exit(4); } }
+        if (x >= 0) { push(0x400, x * plat_w / 960, y * plat_h / 544, 0, 0); later[nl++ % 64] = (typeof(later[0])){.at = frame + 2, .t = 0x401, .x = x * plat_w / 960, .y = y * plat_h / 544, .b = 1}; later[nl++ % 64] = (typeof(later[0])){.at = frame + 5, .t = 0x402, .x = x * plat_w / 960, .y = y * plat_h / 544, .b = 1}; }
+      } }
     static int mk = -2; static u32 r; if (mk == -2) { char *m = getenv("Z_MONKEY"); mk = m ? atoi(m) : -1; r = mk * 7919 + 1; }   /* Stresstest */
     if (mk >= 0 && frame > 150 && frame % 7 == 0) {
 #define RN(n) ((r = r * 1103515245u + 12345u, r >> 8) % (n))

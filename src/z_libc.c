@@ -88,6 +88,7 @@ static u32 iob;
 static ZFile *fh(u32 h) { return h > 0x1000 && h < 0x1000 + NF && ft[h - 0x1000].used ? &ft[h - 0x1000] : 0; }
 void imp___iob_func(void) { if (!iob) { iob = G(z_malloc(96)); memset(PTR(iob), 0, 96); } RET(iob); }
 void imp_fprintf(void) { char b[4000]; int n = z_vformat(b, sizeof b, STR(A(1)), cpu.esp + 12); ZFile *f = fh(A(0)); if (f && f->f) fputs(b, f->f); else z_log("spiel: %s", b); RET(n); }
+int z_files_open(size_t *b) { int n = 0; *b = 0; for (int k = 1; k < NF; k++) if (ft[k].used) { n++; *b += ft[k].n; } return n; }
 void imp_fopen(void) {
     char p[700]; const char *n = STR(A(0)), *m = STR(A(1)); int w = strpbrk(m, "wa+") != 0, k, ok = 0; ZFile z; memset(&z, 0, sizeof z);
     for (k = 1; k < NF && ft[k].used; k++);

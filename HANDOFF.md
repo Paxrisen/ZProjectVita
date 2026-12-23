@@ -100,10 +100,16 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
 - v0.6 auf der Vita: Bild und Ton der Videos passen; Klickstelle im Original-Modus weiter falsch (gelöst in v0.7): Videos folgen der Tonausgabe, Klick-Fehler behoben, Vita-Menü mit den Grafiken des Spiels, siebter Knopf im Hauptmenü,
   neue LiveArea (`tools/make_livearea.py`, Vorlage vom Nutzer in `pkg/quelle/`). Log-Zeilen tragen jetzt Zeitstempel.
 
-- v0.7 (**Vita-Test steht aus**): Zeiger wurde im Original-Modus mit dem Spielausschnitt (851x508) mitverkleinert; `z_draw_cursor` setzt jetzt den vollen
+- v0.7 auf der Vita: laut Nutzer läuft alles sehr gut, erstes Bild nach 5,9 s (vorher 9,1 s): Zeiger wurde im Original-Modus mit dem Spielausschnitt (851x508) mitverkleinert; `z_draw_cursor` setzt jetzt den vollen
   Bildschirm. Achtung bei Tests: immer Zeiger im Bildschirmfoto mit der Klickstelle vergleichen, nicht nur Spielwerte. OK im Baufenster bei allen Zoomstufen geprüft.
   Menüschrift: Spieltexturen sind vormultipliziert -> Mischung (1, 1-Deckung). `src/z_png.c` packt PNGs mit zlib aus (34 Bilder bitgleich zum Original, Test: Z_PNGTEST).
 - Bekannt: in der modernen Oberfläche verdeckt die Minikarte bei 2x Zoom fast das halbe Bild (Original-Verhalten; X schließt sie).
 
-**Nächster Schritt:** Rückmeldung zu v0.7 (Startzeit im Log vergleichen: v0.6 erstes Bild nach 9,1 s). Danach Knopf T, 3/4-Spieler-Leiste, höhere Level.
-Patcher erst, wenn der Nutzer es sagt.
+- **v1.0**: Update-Verlauf beginnt mit 1.0. Geprüft am PC: ganze Kampagne (20 Level, beide Oberflächen, Sieg künstlich ausgelöst, `Z_KETTE=/pfad/%d.ppm`),
+  Speicher bleibt konstant (Spiel 9 MB, Texturen 18-25 MB; Zuwachs im Prozess kommt nur vom PC-Treiber Mesa), Speichern/Laden/Weiterspielen.
+  Nicht geprüft: Mehrspieler (Netz ist stillgelegt), Level 3-20 auf der echten Vita.
+- **Patcher** (`patcher/`, `tools/make_patcher.sh` -> `build/Z-Vita-Patcher_1.0.zip`), Vorbild C2-Vita. Eigener Code liegt als `z_main.o` bei, Spielcode entsteht erst
+  beim Nutzer. `tests/patcher_linux.sh Z.exe` spielt die Schritte unter Linux nach (Ergebnis: gleicher Code). **Windows-Test steht aus.**
+- Öffentliche VPK mit Emulator wie bei C2-Vita gibt es nicht; nur der Patcher wird veröffentlicht.
+
+**Nächster Schritt:** Nutzer testet den Patcher unter Windows und die damit gebaute VPK. Danach auf Wunsch GitHub-Release (nur Patcher-ZIP, KI-Hinweis im Text).

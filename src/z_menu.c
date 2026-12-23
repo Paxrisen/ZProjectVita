@@ -2,7 +2,7 @@
 #include "z_port.h"
 #include "z_font.h"
 #ifndef Z_VERSION
-#define Z_VERSION "0.7"
+#define Z_VERSION "1.0"
 #endif
 int z_de(void) { static int l = -1; if (l < 0) l = plat_lcid() == 0x407; return zcfg.lang ? zcfg.lang == 1 : l; }
 #define T(d, e) (z_de() ? (d) : (e))
@@ -173,13 +173,8 @@ enum { P_MAIN, P_SET, P_KEYS, P_MED, P_HIST, P_ABOUT, NPAGE };
 static int page, sel[NPAGE], scroll, lev, armed;
 typedef struct { const char *v, *d, *e; } Hist;
 static const Hist hist[] = {
-    {"0.7", "Zeiger sitzt in der Original-Oberfläche jetzt genau an der Klickstelle\nBaufenster und alle Knöpfe reagieren dort, wo man hinzeigt\nVita-Menü mit der Schrift des Hauptmenüs\nSchnellerer Start", "Pointer now matches the click position in the original interface\nBuild window and all buttons react where you point\nVita menu uses the font of the main menu\nFaster start"},
-    {"0.6", "Videos: Bild folgt jetzt genau dem Ton\nKlicks landen dort, wo der Zeiger steht\nVita-Menü im Stil des Spiels, eigener Knopf im Hauptmenü\nNeue Bilder für Bubble und LiveArea", "Videos: picture now follows the sound exactly\nClicks land where the pointer is\nVita menu in the style of the game, own button in the main menu\nNew artwork for bubble and LiveArea"},
-    {"0.5", "Vita-Menü mit Einstellungen, Medaillen und Update-Verlauf\nTasten frei belegbar, L und R als Maustasten\nEinheit kann nach einem Befehl ausgewählt bleiben\nMusik und Effekte getrennt regelbar, Intro überspringbar\nKürzere Ladezeiten", "Vita menu with settings, medals and update history\nFreely assignable buttons, L and R as mouse buttons\nUnits can stay selected after an order\nSeparate music and effects volume, intro can be skipped\nShorter loading times"},
-    {"0.4", "Original-Oberfläche von 1996, jederzeit umschaltbar", "Original 1996 interface, switchable at any time"},
-    {"0.3", "Vier Zoomstufen\nFlüssiger Zeiger mit 60 Bildern pro Sekunde", "Four zoom steps\nSmooth 60 fps pointer"},
-    {"0.2", "Volle Spielgeschwindigkeit durch gebündeltes Zeichnen\nFehler im Ton der Intros behoben", "Full game speed through batched drawing\nFixed sound errors in the intros"},
-    {"0.1", "Erste lauffähige Fassung auf der Vita", "First version running on the Vita"}};
+    {"1.0", "Erste Veröffentlichung\nZ läuft nativ auf der Vita, alle 20 Level und Videos\nOriginal-Oberfläche von 1996 und moderne Oberfläche, jederzeit umschaltbar\nVier Zoomstufen und flüssiger Zeiger\nVita-Menü auf Deutsch und Englisch, Tasten frei belegbar, Touch\n25 Medaillen",
+     "First release\nZ runs natively on the Vita, all 20 levels and videos\nOriginal 1996 interface and modern interface, switchable at any time\nFour zoom steps and a smooth pointer\nVita menu in English and German, assignable buttons, touch\n25 medals"}};
 #define NH (int)(sizeof hist / sizeof *hist)
 #define NSET 12
 static const char *onoff(int v) { return v ? T("An", "On") : T("Aus", "Off"); }

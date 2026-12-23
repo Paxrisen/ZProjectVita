@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Uebersetzt den x86-Code von Z.exe nach C.   Aufruf: recomp_z.py Z.exe gen/
 Der erzeugte Code enthaelt Spielcode: nur fuer den eigenen Gebrauch, nie veroeffentlichen."""
-import sys, os, hashlib, collections, pefile
+import sys, os, hashlib, collections
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'py'))      # Patcher: mitgelieferte Module
+import pefile
 import capstone as cs
 from capstone import x86 as X
 

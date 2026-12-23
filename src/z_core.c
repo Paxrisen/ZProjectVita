@@ -30,16 +30,16 @@ void *z_realloc(void *p, size_t n) { return realloc(p, n ? n : 1); }
 #else
 #define ARENA 0x40000000u
 #define ARENA_SZ 0x20000000u
-static u32 top_; static void *freel[32];
+static u32 top_; static void *freel[32]; u32 z_heap_live, z_heap_n;
 static int cls(size_t n) { int c = 5; while (((size_t)1 << c) < n + 16) c++; return c; }
 void *z_malloc(size_t n) {
     if (!top_) { if (mmap((void *)(uintptr_t)ARENA, ARENA_SZ, 3, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, -1, 0) == MAP_FAILED) abort(); top_ = ARENA; }
     int c = cls(n); u8 *p = freel[c];
     if (p) freel[c] = *(void **)(p + 16);
     else { if (top_ + (1u << c) > ARENA + ARENA_SZ) return 0; p = (u8 *)(uintptr_t)top_; top_ += 1u << c; }
-    *(u64 *)p = c; *(u64 *)(p + 8) = n; memset(p + 16, 0xCD, n < 256 ? n : 256); return p + 16;
+    z_heap_live += n; z_heap_n++; *(u64 *)p = c; *(u64 *)(p + 8) = n; memset(p + 16, 0xCD, n < 256 ? n : 256); return p + 16;
 }
-void z_free(void *v) { if (!v) return; u8 *p = (u8 *)v - 16; int c = *(u64 *)p; *(void **)(p + 16) = freel[c]; freel[c] = p; }
+void z_free(void *v) { if (!v) return; u8 *p = (u8 *)v - 16; int c = *(u64 *)p; z_heap_live -= *(u64 *)(p + 8); z_heap_n--; *(void **)(p + 16) = freel[c]; freel[c] = p; }
 void *z_realloc(void *v, size_t n) { if (!v) return z_malloc(n); size_t o = *(u64 *)((u8 *)v - 8); void *q = z_malloc(n); if (q) { memcpy(q, v, o < n ? o : n); z_free(v); } return q; }
 #endif
 /* ---- Spielpfad -> echter Pfad */

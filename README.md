@@ -1,10 +1,26 @@
-# Z-Vita (work in progress)
+# Z-Vita
 
-Unofficial native PS Vita port project for the PC game *Z* (GOG version).
+Unofficial native PS Vita port of the PC game *Z* by The Bitmap Brothers (GOG version).
 **No game files and no game code are included.** You need your own copy of the game.
 
-Status: runs on the development machine (menus, videos, level 1). First Vita build is being tested privately. No download yet.
+> This project is made with AI (Claude). Paxrisen only contributed the ideas and tested on real hardware.
 
-This project is made with AI (Claude). The project owner contributes the ideas and tests on real hardware.
+Status: version 1.0. The patcher is still being tested on Windows, there is no public download yet.
 
-Deutsche Projektdokumentation: [HANDOFF.md](HANDOFF.md)
+## Features
+- Runs natively at the original game speed, all 20 levels and videos
+- Original 1996 interface and modern interface, switchable at any time; four zoom steps
+- Vita menu (English/German), assignable buttons, sticks, D-pad and touch, 25 medals
+
+## How it works
+There is no ready-made VPK, because it would contain translated game code. The patcher translates **your own** `Z.exe` into native
+code on your PC and builds a VPK for your personal use. Do not share that VPK.
+
+1. Double-click `Z-Vita-Patcher.bat` and select your `Z.exe` (GOG version). Windows 10/11, 64-bit; Smart App Control must be off.
+2. Install `Z-Vita_1.0.vpk` with VitaShell. `libshacccg.suprx` is required on the Vita.
+3. Copy the complete game folder to `ux0:data/Z/`.
+
+Controls: left stick = pointer, Cross/L = left mouse button, Circle/R = right mouse button, right stick = scroll,
+Triangle/Square = zoom, SELECT = interface, START = pause menu, START+SELECT = Vita menu.
+
+Third-party components: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Deutsche Projektdokumentation: [HANDOFF.md](HANDOFF.md).
