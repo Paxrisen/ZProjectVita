@@ -2,7 +2,7 @@
 #include "z_port.h"
 #include "z_font.h"
 #ifndef Z_VERSION
-#define Z_VERSION "0.5"
+#define Z_VERSION "0.6"
 #endif
 int z_de(void) { static int l = -1; if (l < 0) l = plat_lcid() == 0x407; return zcfg.lang ? zcfg.lang == 1 : l; }
 #define T(d, e) (z_de() ? (d) : (e))
@@ -17,12 +17,41 @@ static void color(u32 c, float a) { colr = c; cola = a; z_ui_color((c >> 16 & 25
 static void box(float x, float y, float w, float h, u32 c, float a) { color(c, a); z_ui_draw(iimg, 104, 4, 6, 6, x, y, w, h); }
 static void frame(float x, float y, float w, float h, u32 c, float a) { box(x, y, w, 2, c, a); box(x, y + h - 2, w, 2, c, a); box(x, y + 2, 2, h - 4, c, a); box(x + w - 2, y + 2, 2, h - 4, c, a); }
 static void medal(float x, float y, float s, u32 c, u32 c2, float a) { color(c, a); z_ui_draw(iimg, 1, 0, 46, 46, x, y, s, s); color(c2, a); z_ui_draw(iimg, 49, 0, 46, 46, x, y, s, s); }
+/* ---- Grafik und Schriften des Spiels (aus den Dateien des Nutzers, schon geladen): Texturnummern in [0x6815d0], Groesse in [0x6816e4] */
+#define D32(a) (*(u32 *)P(IMG + (a) - 0x400000))
+enum { G_BTN = 0x4a5f6c, G_LEFT = 0x4a60e4, G_RIGHT = 0x4a60dc, G_WIDE = 0x4a60e0, G_INFO = 0x4a5f68 };
+static u32 gtex(u32 g, int *w, int *h) { u32 k = D32(g); if (k > 200) return 0; *w = D32(0x6816e4 + 20 * k); *h = D32(0x6816e8 + 20 * k); return D32(0x6815d0 + 4 * k); }
+static void pic(u32 g, float sx, float sy, float sw, float sh, float x, float y, float w, float h) { int tw = 0, th = 0; u32 id = gtex(g, &tw, &th); if (id) z_ui_tex(id, tw, th, sx, sy, sw, sh, x, y, w, h); }
+static int haveg(void) { int w, h; return gtex(G_INFO, &w, &h) && gtex(G_WIDE, &w, &h) && D32(0x6815cc) && D32(0x6816d8) && D32(0x6816d0); }
+/* Knopf wie im Hauptmenue: 9 Teile, c 0 grau 1 rot 2 gruen */
+static void button(float x, float y, float w, float h, int c, int down) {
+    static const float q[4] = {0, 32 / 3.f, 64 / 3.f, 32}; float e = 11, X[4] = {x, x + e, x + w - e, x + w}, Y[4] = {y, y + e, y + h - e, y + h}; color(0xffffff, 1);
+    for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) pic(G_BTN, 32 * c + q[i], 32 * down + q[j], q[i + 1] - q[i], q[j + 1] - q[j], X[i], Y[j], X[i + 1] - X[i], Y[j + 1] - Y[j]);
+}
 static int next(const char **s) { const u8 *p = (const u8 *)*s; int c = *p++; if (c >= 0xe0) { c = (c & 15) << 12 | (p[0] & 63) << 6 | (p[1] & 63); p += 2; } else if (c >= 0xc0) c = (c & 31) << 6 | (*p++ & 63); *s = (const char *)p; return c; }
 static int gi(int c) { if (c >= 32 && c < 127) return c - 32; for (int k = 95; k < (int)(sizeof glyph / sizeof *glyph); k++) if (glyph[k].c == c) return k; return '?' - 32; }
-static float width(const char *s, float z) { float w = 0; while (*s) w += glyph[gi(next(&s))].a * z; return w; }
-static float text(float x, float y, float z, u32 c, const char *s) {
-    color(c, 1); while (*s) { int g = gi(next(&s)); z_ui_draw(fimg, glyph[g].x, glyph[g].y, glyph[g].w, FH, x - z, y, glyph[g].w * z, FH * z); x += glyph[g].a * z; } return x;
+/* Schrift des Spiels: 0 klein (glatt), 1 mittel, 2 gross (Schablone). z wie bei der eigenen Schrift (1 = 27 Punkte Zeilenhoehe) */
+typedef struct { u32 f; float s, y0; } GF;
+static int gglyph(u32 f, int c) { u32 k = M32(f + 0x28), n = M32(f + 0x24), st = M8(f + 0x30); if (c > 255) return -1; for (u32 j = 0; j < n; j++) if (M8(k + j * st) == c) return j; return -1; }
+static GF gfont(float z) {
+    GF g = {0, 0, 0}; if (!haveg()) return g; g.f = D32(z >= 1.05f ? 0x6815cc : z >= .84f ? 0x6816d8 : 0x6816d0); int h = gglyph(g.f, 'H'); if (h < 0) { g.f = 0; return g; }
+    float hh = M32(M32(g.f + 0x14) + 16 * h + 12), yo = (s32)M32(M32(g.f + 0x18) + 4 * h); if (hh < 4) { g.f = 0; return g; }
+    g.s = 16.5f * z / hh; g.y0 = 5.5f * z - yo * g.s; return g;
 }
+static float line(int paint, float x, float y, float z, const char *s) {
+    GF f = gfont(z); float x0 = x; int tw = 0, th = 0; u32 id = 0; if (f.f) { u32 k = M32(f.f + 8); if (k <= 200) { tw = D32(0x6816e4 + 20 * k); th = D32(0x6816e8 + 20 * k); id = D32(0x6815d0 + 4 * k); } }
+    while (*s) {
+        int c = next(&s), g = -1; if (c == 0x2013) c = '-'; else if (c == 0x201e || c == 0x201c) c = '"'; if (id && c != ' ') g = gglyph(f.f, c); if (id && c == ' ') { x += 6.5f * z; continue; }
+        if (g >= 0) {
+            u32 r = M32(f.f + 0x14) + 16 * g, m = M32(f.f + 4) + 4 * g; float gw = (s32)M32(r + 8), gh = (s32)M32(r + 12);
+            if (paint) z_ui_tex(id, tw, th, (s32)M32(r), (s32)M32(r + 4), gw, gh, x + (s16)M16(m) * f.s, y + f.y0 + (s32)M32(M32(f.f + 0x18) + 4 * g) * f.s, gw * f.s, gh * f.s);
+            x += M16(m + 2) * f.s;
+        } else { g = gi(c); if (paint) z_ui_draw(fimg, glyph[g].x, glyph[g].y, glyph[g].w, FH, x - z, y, glyph[g].w * z, FH * z); x += glyph[g].a * z; }
+    }
+    return x - x0;
+}
+static float width(const char *s, float z) { return line(0, 0, 0, z, s); }
+static float text(float x, float y, float z, u32 c, const char *s) { color(c, 1); return x + line(1, x, y, z, s); }
 static void right(float x, float y, float z, u32 c, const char *s) { text(x - width(s, z), y, z, c, s); }
 /* Text umbrechen, gibt die neue y-Lage zurueck */
 static float wrap(float x, float y, float w, float z, u32 c, const char *s) {
@@ -36,7 +65,9 @@ static float wrap(float x, float y, float w, float z, u32 c, const char *s) {
 }
 #define OR 0xf08a1e
 #define WH 0xf0f0ec
+#define YE 0xffd23c
 #define GR 0xa0a4a8
+#define GR2 0xd0d0cc
 #define DK 0x14171b
 /* ---- Medaillen. Datei medals.txt wie bei den anderen Vita-Umsetzungen: eine Kennung je Zeile, "resets N"; dazu Zaehler */
 enum { BRO, SIL, GOL, DIA };
@@ -105,12 +136,19 @@ void z_medal_end(int won, int lv) {
     wins++; streak++; dirty = 1; award("win1"); if (lv % 4 == 0) { char b[16]; snprintf(b, sizeof b, "level%d", lv); award(b); }
     if (t > 0 && t < 600) award("fast10"); if (t > 0 && t < 300) award("fast5"); if (u <= 5) award("narrow"); if (streak >= 5) award("streak5"); if (wins >= 25) award("wins25"); msave();
 }
+/* Knopf "Vita-Menue" als siebte Zeile im Hauptmenue (gleiche Masse wie f_427310) */
+#define MBX 316
+#define MBW 328
+#define MBY 397
+#define MBH 37
+int z_main_click(int x, int y) { x /= 2; y /= 2; if (!z_in_main || x < MBX || x >= MBX + MBW || y < MBY || y >= MBY + MBH) return 0; z_want_menu = 1; return 1; }
 /* ---- Einblendungen ueber dem laufenden Spiel */
 void z_overlay(void) {
     if (!ntoast && !z_in_main) return;
     z_ovl_begin(); font();
     if (z_in_main) {
         char b[80]; snprintf(b, sizeof b, "Z-Vita %s · Paxrisen", Z_VERSION); const char *h = T("START + SELECT: Vita-Menü", "START + SELECT: Vita menu");
+        { const char *v = T("Vita-Menü", "Vita Menu"); button(MBX, MBY, MBW, MBH, 0, 0); text(MBX + (MBW - width(v, 1.25f)) / 2, MBY + 2, 1.25f, WH, v); }
         box(8, 514, width(b, .7f) + 12, 24, 0, .55f); text(14, 517, .7f, WH, b); float w = width(h, .7f); box(940 - w, 514, w + 12, 24, 0, .55f); text(946 - w, 517, .7f, OR, h);
     }
     if (ntoast) {
@@ -134,6 +172,7 @@ enum { P_MAIN, P_SET, P_KEYS, P_MED, P_HIST, P_ABOUT, NPAGE };
 static int page, sel[NPAGE], scroll, lev, armed;
 typedef struct { const char *v, *d, *e; } Hist;
 static const Hist hist[] = {
+    {"0.6", "Videos: Bild folgt jetzt genau dem Ton\nKlicks landen dort, wo der Zeiger steht\nVita-Menü im Stil des Spiels, eigener Knopf im Hauptmenü\nNeue Bilder für Bubble und LiveArea", "Videos: picture now follows the sound exactly\nClicks land where the pointer is\nVita menu in the style of the game, own button in the main menu\nNew artwork for bubble and LiveArea"},
     {"0.5", "Vita-Menü mit Einstellungen, Medaillen und Update-Verlauf\nTasten frei belegbar, L und R als Maustasten\nEinheit kann nach einem Befehl ausgewählt bleiben\nMusik und Effekte getrennt regelbar, Intro überspringbar\nKürzere Ladezeiten", "Vita menu with settings, medals and update history\nFreely assignable buttons, L and R as mouse buttons\nUnits can stay selected after an order\nSeparate music and effects volume, intro can be skipped\nShorter loading times"},
     {"0.4", "Original-Oberfläche von 1996, jederzeit umschaltbar", "Original 1996 interface, switchable at any time"},
     {"0.3", "Vier Zoomstufen\nFlüssiger Zeiger mit 60 Bildern pro Sekunde", "Four zoom steps\nSmooth 60 fps pointer"},
@@ -181,24 +220,28 @@ static int rows(void) { return page == P_MAIN ? 6 : page == P_SET ? NSET : page 
 #define X0 90
 #define Y0 26
 #define W0 780
-#define H0 492
+#define H0 500
+#define MX 250
+#define MW 460
 static float rowy, rowh; static int vis;      /* fuer Touch */
 static void row(int i, float y, const char *n, const char *v, int s, int arrows) {
-    (void)i; if (s) { box(X0 + 16, y, W0 - 32, rowh - 3, OR, .92f); } u32 c = s ? DK : WH; float z = .86f, ty = y + (rowh - 3 - FH * z) / 2; text(X0 + 30, ty, z, c, n);
-    if (v && *v) { char b[100]; snprintf(b, sizeof b, s && arrows ? "◀ %s ▶" : "%s", v); right(X0 + W0 - 30, ty, z, s ? DK : OR, b); }
+    (void)i; if (s) { if (haveg()) button(X0 + 20, y, W0 - 40, rowh - 3, 0, 1); else box(X0 + 16, y, W0 - 32, rowh - 3, 0x3a4048, 1); } u32 c = WH; float z = .86f, ty = y + (rowh - 3 - FH * z) / 2; text(X0 + 36, ty, z, c, n);
+    if (v && *v) { char b[100]; snprintf(b, sizeof b, s && arrows ? "◀ %s ▶" : "%s", v); right(X0 + W0 - 36, ty, z, s ? YE : OR, b); }
 }
 static void draw(void) {
     int back = z_gl_replay(); z_ovl_begin(); font();
-    box(0, 0, 960, 544, 0, back ? .55f : 1); box(X0, Y0, W0, H0, DK, .96f); frame(X0, Y0, W0, H0, 0x5a6068, 1); box(X0 + 2, Y0 + 2, W0 - 4, 48, 0x272c33, 1); box(X0 + 2, Y0 + 50, W0 - 4, 3, OR, 1);
+    box(0, 0, 960, 544, 0, back ? .55f : 1); int gr = haveg();
+    if (gr) { color(0xffffff, 1); pic(G_WIDE, 0, 0, 676, 591, 100, 4, 760, 540); pic(G_LEFT, 0, 0, 118, 592, 6, 4, 94, 540); pic(G_RIGHT, 0, 0, 116, 592, 860, 4, 94, 540); if (page != P_MAIN) pic(G_INFO, 0, 0, 669, 362, X0 + 4, Y0 + 52, W0 - 8, H0 - 80); }
+    else { box(X0, Y0, W0, H0, DK, .96f); frame(X0, Y0, W0, H0, 0x5a6068, 1); }
     static const char *td[NPAGE] = {"Z-Vita", "Einstellungen", "Tastenbelegung", "Medaillen", "Update-Verlauf", "Über Z-Vita"}, *te[NPAGE] = {"Z-Vita", "Settings", "Buttons", "Medals", "Update history", "About Z-Vita"};
-    text(X0 + 22, Y0 + 11, 1.1f, WH, z_de() ? td[page] : te[page]); char b[200]; const char *n = "", *help = "", *foot;
+    { const char *tt = z_de() ? td[page] : te[page]; text(480 - width(tt, 1.4f) / 2, Y0 + 14, 1.4f, WH, tt); } char b[200]; const char *n = "", *help = "", *foot;
     if (page == P_MED) snprintf(b, sizeof b, "%d / %d", mcount(), NM); else snprintf(b, sizeof b, T("Version %s", "Version %s"), Z_VERSION);
     if (page == P_MED && resets) snprintf(b, sizeof b, "%d / %d   ●%d", mcount(), NM, resets);
-    right(X0 + W0 - 22, Y0 + 14, .86f, OR, b);
+    right(X0 + W0 - 26, Y0 + 18, .86f, YE, b);
     int s = sel[page]; rowy = Y0 + 66; foot = T("○ Zurück", "○ Back");
     if (page == P_MAIN) {
-        rowh = 46; vis = 6; static const char *d[] = {"Weiterspielen", "Medaillen", "Einstellungen", "Tastenbelegung", "Update-Verlauf", "Über Z-Vita"}, *e[] = {"Continue", "Medals", "Settings", "Buttons", "Update history", "About Z-Vita"};
-        snprintf(b, sizeof b, "%d / %d", mcount(), NM); for (int k = 0; k < 6; k++) row(k, rowy + k * rowh, z_de() ? d[k] : e[k], k == 1 ? b : k == 4 ? Z_VERSION : "", k == s, 0);
+        rowh = 60; vis = 6; static const char *d[] = {"Weiterspielen", "Medaillen", "Einstellungen", "Tastenbelegung", "Update-Verlauf", "Über Z-Vita"}, *e[] = {"Continue", "Medals", "Settings", "Buttons", "Update history", "About Z-Vita"};
+        snprintf(b, sizeof b, "%d / %d", mcount(), NM); for (int k = 0; k < 6; k++) { char q[80]; snprintf(q, sizeof q, k == 1 ? "%s  %s" : "%s", z_de() ? d[k] : e[k], b); float y = rowy + k * rowh; button(MX, y, MW, 50, k == s ? 2 : 0, 0); text(480 - width(q, 1.2f) / 2, y + 9, 1.2f, WH, q); }
         help = T("Portiert von Paxrisen", "Ported by Paxrisen"); foot = T("× Auswählen   ○ Weiterspielen", "× Select   ○ Continue");
     } else if (page == P_SET) {
         rowh = 31; vis = NSET; for (int k = 0; k < NSET; k++) { char v[60]; setrow(k, &n, v); row(k, rowy + k * rowh, n, v, k == s, k != 11); }
@@ -210,9 +253,9 @@ static void draw(void) {
     } else if (page == P_MED) {
         rowh = 60; vis = 6; if (scroll > s) scroll = s; if (scroll < s - vis + 1) scroll = s - vis + 1;
         for (int k = scroll; k < scroll + vis && k < NM; k++) {
-            float y = rowy + (k - scroll) * rowh; int t = md[k].t, h = have[k]; box(X0 + 16, y, W0 - 32, rowh - 4, k == s ? 0x3a4048 : 0x20242a, 1); if (k == s) frame(X0 + 16, y, W0 - 32, rowh - 4, OR, 1);
+            float y = rowy + (k - scroll) * rowh; int t = md[k].t, h = have[k]; box(X0 + 16, y, W0 - 32, rowh - 4, k == s ? 0x5a5450 : 0x000000, k == s ? .8f : .35f); if (k == s) frame(X0 + 16, y, W0 - 32, rowh - 4, OR, 1);
             medal(X0 + 26, y + 6, 44, h ? tc[t] : 0x3c4148, h ? tc2[t] : 0x2a2e34, 1); text(X0 + 84, y + 5, .92f, h ? tc[t] : GR, T(md[k].nd, md[k].ne)); text(X0 + 84, y + 31, .72f, h ? WH : GR, T(md[k].dd, md[k].de));
-            static const char *gd[] = {"Bronze", "Silber", "Gold", "Diamant"}, *ge[] = {"Bronze", "Silver", "Gold", "Diamond"}; right(X0 + W0 - 32, y + 16, .8f, h ? tc[t] : 0x60656b, z_de() ? gd[t] : ge[t]);
+            static const char *gd[] = {"Bronze", "Silber", "Gold", "Diamant"}, *ge[] = {"Bronze", "Silver", "Gold", "Diamond"}; right(X0 + W0 - 36, y + 16, .8f, h ? tc[t] : 0x8a8580, z_de() ? gd[t] : ge[t]);
         }
         box(X0 + W0 - 11, rowy + 356.f * scroll / NM, 5, 356.f * vis / NM, OR, 1);
         help = armed ? T("Alle Medaillen löschen? Noch einmal △", "Delete all medals? Press △ again") : mcount() == NM ? T("100 %! △ setzt die Medaillen zurück (+1 Zeichen)", "100%! △ resets the medals (+1 mark)") : "";
@@ -230,7 +273,7 @@ static void draw(void) {
         y = wrap(X0 + 26, y, W0 - 52, .8f, GR, T("Dieses Projekt steht in keiner Verbindung zu den Rechteinhabern. Alle Rechte am Spiel liegen bei ihnen.", "This project is not affiliated with the rights holders, who own all rights to the game.")) + 14;
         text(X0 + 26, y, .8f, WH, "github.com/Paxrisen/ZProjectVita"); text(X0 + 26, y + 26, .74f, GR, "vitaGL · Vorbis · VitaSDK · DejaVu Sans");
     }
-    float fy = Y0 + H0 - 30; box(X0 + 2, fy - 6, W0 - 4, 34, 0x272c33, 1); text(X0 + 22, fy, .7f, page == P_MAIN ? GR : WH, help); float hw = width(help, .7f), fw = width(foot, .7f); if (hw + fw < W0 - 60) right(X0 + W0 - 22, fy, .7f, GR, foot);
+    float fy = Y0 + H0 - 27; if (page == P_MAIN) fy -= 8; text(X0 + 22, fy, .74f, page == P_MAIN ? OR : WH, help); float hw = width(help, .74f), fw = width(foot, .74f); if (hw + fw < W0 - 60) right(X0 + W0 - 22, fy, .74f, GR2, foot);
     z_ovl_end();
 }
 static void go(int p) { page = p; armed = 0; scroll = 0; if (p != P_MAIN) sel[p] = 0; }
@@ -258,7 +301,7 @@ void z_menu_run(int inlevel) {
         else if ((dn >> K_TR & 1) && page == P_MED && mcount() == NM) { if (!armed) armed = 1; else { armed = 0; memset(have, 0, sizeof have); resets++; orders = wins = streak = 0; msave(); } }
         if (p.touch && !ot) {
             float x = p.tx / 2.f, y = p.ty / 2.f; if (x < X0 || x > X0 + W0 || y < Y0 || y > Y0 + H0) { if (page == P_MAIN) quit = 1; else go(P_MAIN); }
-            else if (n && y >= rowy && y < rowy + vis * rowh) { int k = (int)((y - rowy) / rowh) + (page == P_MED ? scroll : 0); if (k < n) { *s = k; quit |= act(k, page == P_SET || page == P_KEYS ? (x < X0 + W0 * .72f ? 0 : x < X0 + W0 * .86f ? -1 : 1) : 0); } }
+            else if (n && y >= rowy && y < rowy + vis * rowh && (page != P_MAIN || (x >= MX && x < MX + MW))) { int k = (int)((y - rowy) / rowh) + (page == P_MED ? scroll : 0); if (k < n) { *s = k; quit |= act(k, page == P_SET || page == P_KEYS ? (x < X0 + W0 * .72f ? 0 : x < X0 + W0 * .86f ? -1 : 1) : 0); } }
             else if (y > Y0 + H0 - 40) { if (page == P_MAIN) quit = 1; else go(P_MAIN); }
         }
         ot = p.touch; draw(); plat_present();

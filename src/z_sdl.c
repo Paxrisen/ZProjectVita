@@ -17,7 +17,7 @@ void imp_SDL_QuitSubSystem(void) { RET(0); }
 void imp_SDL_Quit(void) { z_log("SDL_Quit"); plat_exit(0); }
 void imp_SDL_CreateWindow(void) { z_log("Fenster: %d x %d", (int)A(3), (int)A(4)); RET(0x100); }
 void imp_SDL_GL_CreateContext(void) { plat_gl_init(); RET(0x101); }
-void imp_SDL_GL_SwapWindow(void) { z_gl_frame(); plat_swap(); z_port_frame(); RET(0); }
+void imp_SDL_GL_SwapWindow(void) { z_gl_frame(); plat_swap(); z_hold = 0; z_port_frame(); RET(0); }
 void imp_SDL_GetNumVideoDisplays(void) { RET(1); }
 void imp_SDL_GetNumDisplayModes(void) { RET(1); }
 void imp_SDL_GetWindowDisplayIndex(void) { RET(0); }
@@ -28,15 +28,26 @@ ZERO(imp_SDL_SetWindowDisplayMode) ZERO(imp_SDL_SetWindowFullscreen) ZERO(imp_SD
 ZERO(imp_SDL_SetWindowIcon) ZERO(imp_SDL_RWFromFile) ZERO(imp_SDL_LoadBMP_RW)
 /* Die Hauptschleife (0x46dc00) misst jeden Takt ab dem letzten; Verspaetungen summieren sich, Videos laufen dem Ton hinterher.
  * Deshalb faellige Takte auf ihren Sollzeitpunkt legen. Taktrate des Spiels: float bei 0x49ccf4 (Video 12,5; Spiel 17) */
+/* Videos: das Bild folgt dem Ton. Jedes Video hat im Kopf seine Bilddauer in ms ([0x4d02f8], 80-84), das Spiel zaehlt aber nur feste
+ * Schritte und laeuft nach Ladepausen vor oder nach. Deshalb: Stand der Tonausgabe -> [0x681570] (22050 Hz), und der naechste
+ * Schritt kommt genau dann, wenn das naechste Bild ([0x6825a4]) faellig ist. */
+static volatile u32 mpos; static volatile int mon;       /* ausgegebene Tonproben seit PlayMusic */
+static int video_ms(void) { if (!mon || MF(IMG + 0x9ccf4) >= 13) return -1; int v = (int)(mpos * 10ull / 441) - 25; return v < 0 ? 0 : v; }
+void f_4318f0(void) { int v = video_ms(); if (v >= 0 && !M32(cpu.esp + 4)) M32(IMG + 0x281570) = f2u(v * 22.05f + 1); o_4318f0(); }
 void imp_SDL_GetTicks(void) {
-    static u32 base; u32 now = plat_ticks(); float fps = MF(IMG + 0x9ccf4); if (!(fps > 1 && fps < 200)) fps = 17;
-    u32 per = (u32)ceilf(1000.0f / fps), late = now - base, cap = fps < 13 ? 1200 : 2 * per;
+    static u32 base, lastv; u32 now = plat_ticks(); float fps = MF(IMG + 0x9ccf4); if (!(fps > 1 && fps < 200)) fps = 17;
+    u32 per = (u32)ceilf(1000.0f / fps), late = now - base, cap = 2 * per; int v = video_ms(), ms = (int)M32(IMG + 0xd02f8);
+    if (v >= 0 && ms > 20) { if (v >= (int)M32(IMG + 0x2825a4) * ms || now - lastv > 160) { base += per; lastv = now; } RET(base); return; }
+    lastv = now;
     if (late >= per) { if (late > per + cap) base = now; else base += per; now = base; }
     RET(now);
 }
+u32 z_hold;
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
-    ZEvent e; u32 p = A(0); do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e));
+    ZEvent e; u32 p = A(0); if (z_hold && plat_real_ms() - z_hold > 250) z_hold = 0;
+    do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e) || (e.type == 0x401 && e.btn == 1 && z_main_click(e.x, e.y)));
     if (e.type == 0x401) z_keep_click(e.btn);
+    if (e.type == 0x401 || e.type == 0x402) z_hold = plat_real_ms() | 1;      /* Position gilt, bis das Spiel den Klick verarbeitet hat */
     e.y = e.y * z_gh / Z_VH;
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
         if (e.type == 0x300 || e.type == 0x301) { M8(p + 12) = e.type == 0x300; M32(p + 16) = e.sc; }
@@ -83,9 +94,9 @@ void imp_Mix_LoadMUS(void) {
     vorbis_info *vi = ov_info(&m->vf, -1); m->chn = vi->channels; m->rate = vi->rate; mus[k] = m; RET(0x2000 + k);
 }
 static Mus *mh(u32 h) { return h > 0x2000 && h < 0x2000 + NM ? mus[h - 0x2000] : 0; }
-void imp_Mix_PlayMusic(void) { Mus *m = mh(A(0)); plat_audio_lock(); cur = 0; if (m) { m->n = m->i = 0; m->frac = 44100; m->a[0] = m->a[1] = m->b[0] = m->b[1] = 0; m->eof = 0; ov_raw_seek(&m->vf, 0); cloops = (s32)A(1); cur = m; } plat_audio_unlock(); RET(m ? 0 : -1); }
-void imp_Mix_HaltMusic(void) { plat_audio_lock(); cur = 0; plat_audio_unlock(); RET(0); }
-void imp_Mix_FreeMusic(void) { u32 h = A(0); Mus *m = mh(h); if (m) { plat_audio_lock(); if (cur == m) cur = 0; mus[h - 0x2000] = 0; plat_audio_unlock(); ov_clear(&m->vf); free(m->mem); free(m); } RET(0); }
+void imp_Mix_PlayMusic(void) { Mus *m = mh(A(0)); plat_audio_lock(); cur = 0; if (m) { m->n = m->i = 0; m->frac = 44100; m->a[0] = m->a[1] = m->b[0] = m->b[1] = 0; m->eof = 0; ov_raw_seek(&m->vf, 0); cloops = (s32)A(1); cur = m; mpos = 0; mon = 1; } plat_audio_unlock(); RET(m ? 0 : -1); }
+void imp_Mix_HaltMusic(void) { plat_audio_lock(); cur = 0; mon = 0; plat_audio_unlock(); RET(0); }
+void imp_Mix_FreeMusic(void) { u32 h = A(0); Mus *m = mh(h); if (m) { plat_audio_lock(); if (cur == m) cur = 0; mon = 0; mus[h - 0x2000] = 0; plat_audio_unlock(); ov_clear(&m->vf); free(m->mem); free(m); } RET(0); }
 static int mus_next(Mus *m, int *l, int *r) {      /* naechster Originalwert */
     while (m->i >= m->n) {
         int bs; long b = ov_read(&m->vf, (char *)m->pcm, sizeof m->pcm, 0, 2, 1, &bs);
@@ -101,6 +112,7 @@ static int mus_frame(Mus *m, int *l, int *r) {     /* linear auf 44100 Hz */
 }
 void z_mix(s16 *o, int fr) {
     int mv = zcfg.mus * 256 / 10, sv = zcfg.sfx * 256 / 10; if (z_paused) { if (MF(IMG + 0x9ccf4) < 13) { memset(o, 0, fr * 4); return; } }      /* Video: Ton mit anhalten */
+    if (mon) mpos += fr;
     for (int i = 0; i < fr; i++) {
         int l = 0, r = 0; if (cur && !mus_frame(cur, &l, &r)) cur = 0; l = l * mv >> 8; r = r * mv >> 8;
         if (!z_paused) for (int k = 0; k < NCH; k++) if (ch[k].p) {

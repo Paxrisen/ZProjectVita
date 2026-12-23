@@ -57,7 +57,12 @@ void z_port_frame(void) {
     memset(&zst, 0, sizeof zst);
 }
 /* ---- Haken ins Spiel */
-void f_427310(void) { mainseen = 1; o_427310(); }      /* Hauptmenue zeichnen */
+/* Hauptmenue zeichnen: sechs Zeilen (Beginn 144, Abstand 82, Hoehe 56 bei Bildhoehe 768) ruecken zusammen, damit unten Platz fuer "Vita-Menue" ist */
+void f_427310(void) {
+    static const u32 a[3] = {0x75e94, 0x75e60, 0x75e34}; static const float v[3] = {134, 71, 52}; u32 o[3];
+    mainseen = M8(IMG + 0xa767e) != 2; for (int k = 0; k < 3; k++) { o[k] = M32(IMG + a[k]); M32(IMG + a[k]) = f2u(v[k]); }
+    o_427310(); for (int k = 0; k < 3; k++) M32(IMG + a[k]) = o[k];
+}
 /* Befehl erteilt (bewegen, angreifen, einsteigen ...): fuenf Spielfunktionen, die danach immer die Einheit abwaehlen
  * (Kopien von 0x4396a0). Auf Wunsch stellen wir die Auswahl gleich wieder her. */
 static int order;

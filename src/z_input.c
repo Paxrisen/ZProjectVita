@@ -44,6 +44,8 @@ void z_input(const ZPad *p, float dt) {
     else { if (dn >> K_UP & 1) fire(AC_ROB); if (dn >> K_RIGHT & 1) fire(AC_VEH); if (dn >> K_DOWN & 1) fire(AC_GUN); if (dn >> K_LEFT & 1) fire(AC_BLD); }
     if (zcfg.rstick == 0) { if (rx || ry) { sx = rx; sy = ry; } } else if (zcfg.rstick == 1) { lx += rx; ly += ry; }
     float sp = 15.f * zcfg.cspeed * (slow ? 0.35f : 1);
+    /* kurz gedrueckt = Klick: Zeiger steht still, damit die Markierung genau dort landet; ab 0,25 s wird gezogen */
+    static float press; press = ml ? press + dt : 0; if ((l && !ml) || (ml && press < 0.25f)) lx = ly = 0;
     if (lx || ly) { z_cx = lim(z_cx + lx * sp * dt, Z_VW - 1); z_cy = lim(z_cy + ly * sp * dt, Z_VH - 1); z_showc = 1; if (!edge) push(0x400, z_cx, z_cy, ml, 0); }
     mouse(l, r);
     /* Karte scrollen: das Spiel scrollt, wenn die Maus am Rand steht -> kurz dorthin melden */

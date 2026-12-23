@@ -126,6 +126,9 @@ void f_46ade0(void) {
     z_ui_end(); cpu = s1;
 }
 /* ---- Eingabe: Bildschirm (1920x1088) -> Spiel. 0 = Ereignis verschluckt */
+/* Die (hier unsichtbare) moderne Minikarte liegt als Klickflaeche ueber dem Spielfeld: nur einschalten, solange der Zeiger auf unserer Karte ist */
+static u32 tab; static int mapon;
+static void mapset(int on) { mapon = on; if (tab) for (int j = 0; j < 4; j++) M16(tab + 48 + 2 * j) = on ? M16(IMG + 0x99d78 + 48 + 2 * j) : 30000; }
 enum { C_NONE, C_WORLD, C_MAP, C_UI }; static int cap;
 static void world(ZEvent *e, float x, float y) { x = x < 0 ? 0 : x > PX - 1 ? PX - 1 : x; y = y < 0 ? 0 : y > PY - 1 ? PY - 1 : y; e->x = (int)(x * Z_VW / PX); e->y = (int)(y * Z_VH / PY); }
 int z_ui_event(ZEvent *e) {
@@ -133,6 +136,7 @@ int z_ui_event(ZEvent *e) {
     float x = e->x / 2.f, y = e->y / 2.f; int in = x < PX && y < PY ? C_WORLD : x >= mx && x < mx + mw && y >= my && y < my + mh ? C_MAP : C_UI, z = cap ? cap : in;
     if (e->type == 0x401 && !cap) cap = in;
     if (e->type == 0x402) cap = 0;
+    mapset(z == C_MAP);
     if (z == C_WORLD) { world(e, x, y); return 1; }
     if (z == C_MAP) { x = x < mx + 1 ? mx + 1 : x > mx + mw - 1 ? mx + mw - 1 : x; y = y < my + 1 ? my + 1 : y > my + mh - 1 ? my + mh - 1 : y;
         e->x = (int)((W16(0x49c5a0) + (x - mx) / us) / vuw() * Z_VW); e->y = (int)((W16(0x49c5a8) + (y - my) / ut) / vuh() * Z_VH); return 1; }
@@ -143,7 +147,6 @@ int z_ui_event(ZEvent *e) {
     world(e, PX / 2, PY / 2); return 1;                     /* sonst nicht weiterscrollen */
 }
 /* ---- Klickflaechen des Spiels: eigene Kopie der Tabelle 0x499d78 ohne die versteckten Symbole */
-static u32 tab;
 void z_ui_frame(int inlevel) {
     lev = inlevel;
     if (z_ui_on && inlevel) load();
@@ -152,7 +155,7 @@ void z_ui_frame(int inlevel) {
     if (on) {
         memcpy(PTR(tab), PTR(org), 24 * 14);
         for (int k = 0; k < 12; k++) if (k != 2) for (int j = 0; j < 4; j++) M16(tab + 24 * k + 2 * j) = 30000;
-        if (W32(0x499984) == org) W32(0x499984) = tab;
+        mapset(mapon); if (W32(0x499984) == org) W32(0x499984) = tab;
     } else if (W32(0x499984) == tab) W32(0x499984) = org;
 }
 int z_ui_ready(void) { return z_ui_on && ok; }

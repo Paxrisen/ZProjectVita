@@ -17,7 +17,7 @@ void z_log(const char *fmt, ...) {
     char b[1024]; va_list v; va_start(v, fmt); vsnprintf(b, sizeof b, fmt, v); va_end(v);
     if (!logf_) { char p[300]; snprintf(p, sizeof p, "%sz-vita.log", z_base); logf_ = fopen(p, "w"); }
     size_t n = strlen(b); while (n && b[n - 1] == '\n') b[--n] = 0;
-    if (logf_) { fprintf(logf_, "%s\n", b); fflush(logf_); }
+    if (logf_) { fprintf(logf_, "[%u.%02u] %s\n", (unsigned)(plat_real_ms() / 1000), (unsigned)(plat_real_ms() / 10 % 100), b); fflush(logf_); }
 #ifndef __vita__
     fprintf(stderr, "%s\n", b);
 #endif

@@ -59,7 +59,7 @@ static void smooth(void) {
 int plat_poll(ZEvent *e) {
     static u64 last; u64 n = sceKernelGetProcessTimeWide();
     if (n - last > 8000) { last = n; input(); }
-    if (!z_ev_pop(e)) { smooth(); u64 a = sceKernelGetProcessTimeWide(); sceKernelDelayThread(500); idle += sceKernelGetProcessTimeWide() - a; return 0; }
+    if (z_hold || !z_ev_pop(e)) { smooth(); u64 a = sceKernelGetProcessTimeWide(); sceKernelDelayThread(500); idle += sceKernelGetProcessTimeWide() - a; return 0; }
     return 1;
 }
 void plat_present(void) { vglSwapBuffers(GL_FALSE); }

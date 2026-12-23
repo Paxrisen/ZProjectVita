@@ -93,9 +93,12 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
 - Mehrspieler ist abgeschaltet.
 
-- v0.5 (**Vita-Test steht aus**), Einzelheiten in `docs/VITA_MENUE.md`: Vita-Menü, Medaillen, Update-Verlauf, Tastenbelegung, Lautstärken,
+- v0.5 auf der Vita: läuft, 16,9 Bilder/s, Menü und Medaillen ok, Einzelheiten in `docs/VITA_MENUE.md`: Vita-Menü, Medaillen, Update-Verlauf, Tastenbelegung, Lautstärken,
   Intro überspringen, Auswahl behalten, schnelleres Laden. Linux: alle Menüseiten, Sieg und Niederlage (künstlich ausgelöst), 4 Zufallsläufe je 5000 Bilder.
 - Hauptmenü von 1996: in den GOG-Dateien liegen nur die goldenen Schriftzüge (`frontend.png`), der Hintergrund fehlt. Deshalb bleibt das heutige Hauptmenü.
 
-**Nächster Schritt:** Rückmeldung zu v0.5 (Ladezeiten im Log: Zeilen "Pause ... ms: ... Dateien"); danach Knopf T, 3/4-Spieler-Leiste, Fabriken prüfen.
-Patcher erst, wenn der Nutzer es sagt.
+- v0.6 (**Vita-Test steht aus**): Videos folgen der Tonausgabe, Klick-Fehler behoben, Vita-Menü mit den Grafiken des Spiels, siebter Knopf im Hauptmenü,
+  neue LiveArea (`tools/make_livearea.py`, Vorlage vom Nutzer in `pkg/quelle/`). Log-Zeilen tragen jetzt Zeitstempel.
+
+**Nächster Schritt:** Rückmeldung zu v0.6. Startzeit: laut v0.5-Log 9,1 s bis zum ersten Bild, davon nur 0,5 s Dateien; mit den Zeitstempeln eingrenzen
+(Verdacht: vitaGL/Shader und PNG-Entpacken). Danach Knopf T, 3/4-Spieler-Leiste, Fabriken. Patcher erst, wenn der Nutzer es sagt.

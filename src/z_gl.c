@@ -268,3 +268,13 @@ static int obl, obs, obd;
 void z_ovl_begin(void) { flush(); direct = 1; obl = st.bl; obs = st.bs; obd = st.bd; z_ui_begin(); cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); }
 void z_ovl_end(void) { z_ui_end(); cmd(C_BLF, 0, 0, obs, obd, 0, 0); if (!obl) cmd(C_DIS, 0, 0, 0xbe2, 0, 0, 0); direct = 0; }
 void z_ui_blend(int on) { static int s, d; flush(); if (on) { s = st.bs; d = st.bd; cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); } else cmd(C_BLF, 0, 0, s, d, 0, 0); }
+/* Textur des Spiels (tw x th Punkte) zeichnen, egal ob sie in der Sammeltextur liegt */
+void z_ui_tex(u32 id, int tw, int th, float sx, float sy, float sw, float sh, float x, float y, float w, float h) {
+    if (!id || id >= NTEX || !tw || !th || (!slot[id].pg && tst[id] != 2)) return;
+    const Slot *s = &slot[id]; u32 tex = s->pg ? page[s->pg - 1] : id; if (tex != btex || nbv + 6 > NBV) flush();
+    btex = tex; float ox = s->pg ? s->x : 0, oy = s->pg ? s->y : 0, fx = s->pg ? (float)s->w / tw / PG : 1.f / tw, fy = s->pg ? (float)s->h / th / PG : 1.f / th;
+    if (s->pg) { ox /= PG; oy /= PG; }
+    float u0 = ox + sx * fx, v0 = oy + sy * fy, u1 = ox + (sx + sw) * fx, v1 = oy + (sy + sh) * fy;
+    float P_[12] = {x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h}, T_[12] = {u0, v0, u1, v0, u0, v1, u1, v0, u1, v1, u0, v1};
+    memcpy(bp + 2 * nbv, P_, 48); memcpy(bt + 2 * nbv, T_, 48); nbv += 6;
+}

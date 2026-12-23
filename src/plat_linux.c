@@ -7,6 +7,8 @@
 #include <sys/time.h>
 #include <ucontext.h>
 #include <time.h>
+#include <sys/personality.h>
+#include <unistd.h>
 typedef void *E_; E_ eglGetPlatformDisplay(unsigned, void *, const intptr_t *); unsigned eglInitialize(E_, int *, int *), eglChooseConfig(E_, const int *, E_ *, int, int *), eglBindAPI(unsigned), eglMakeCurrent(E_, E_, E_, E_);
 E_ eglCreatePbufferSurface(E_, E_, const int *), eglCreateContext(E_, E_, E_, const int *); int eglGetError(void);
 void glReadPixels(int, int, int, int, unsigned, unsigned, void *); void glFinish(void); unsigned glGetError(void);
@@ -44,6 +46,7 @@ void plat_present(void) {
     { extern int z_seq, z_bt; z_bt = getenv("Z_BT") && atoi(getenv("Z_BT")) == frame + 1; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
 #endif
     if (padoff && frame >= padoff) { memset(&pad, 0, sizeof pad); padoff = 0; }
+    if (getenv("Z_VID") && MF(IMG + 0x9ccf4) < 13) fprintf(stderr, "V %d uhr %u bild %d\n", frame, clk, M32(IMG + 0x2825a4));
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
     for (int k = 0; k < (nl > 64 ? 64 : nl); k++) if (later[k].at == frame) push(later[k].t, later[k].x, later[k].y, later[k].b, later[k].sc);
     for (char *p = scr; p && *p;) { int f, x = 0, y = 0, n = 0; char a; char nm[200] = "";
@@ -79,11 +82,13 @@ void plat_present(void) {
         if (RN(40) == 0) { pad.b = 1u << RN(12); if (RN(5) == 0) pad.b |= 0xc0; padoff = frame + 1 + RN(3); }
         if (RN(300) == 0) { push(0x300, 0, 0, 0, 41); push(0x301, 0, 0, 0, 41); }
     }
-    static s16 au[2 * 2594]; static FILE *af; z_mix(au, 2594); if (!af && getenv("Z_AUDIO")) af = fopen(getenv("Z_AUDIO"), "wb"); if (af) fwrite(au, 4, 2594, af);
+    static s16 au[2 * 20000]; static FILE *af; static u32 ac; u32 an = (clk - ac) * 441 / 10; ac = clk; if (an > 20000) an = 20000; z_mix(au, an); if (!af && getenv("Z_AUDIO")) af = fopen(getenv("Z_AUDIO"), "wb"); if (af) fwrite(au, 4, an, af);
 }
-int plat_poll(ZEvent *e) { static int lf = -1; if (lf != frame) { lf = frame; z_input(&pad, 1 / 17.f); } if (qh == qt) { if (!z_ev_pop(e)) return 0; lx = z_cx; ly = z_cy; return 1; } *e = q[qh++ & 255]; if (e->type >= 0x400) { lx = e->x; ly = e->y; } return 1; }
+int plat_poll(ZEvent *e) { static int lf = -1; if (lf != frame) { lf = frame; z_input(&pad, 1 / 17.f); } if (z_hold) return 0; if (qh == qt) { if (!z_ev_pop(e)) return 0; lx = z_cx; ly = z_cy; return 1; } *e = q[qh++ & 255]; if (e->type >= 0x400) { lx = e->x; ly = e->y; } return 1; }
 u32 plat_ticks(void) { return clk += 4; }
 u32 plat_lcid(void) { return getenv("Z_LCID") ? strtoul(getenv("Z_LCID"), 0, 0) : 0x407; }
 void plat_audio_start(void) {} void plat_audio_lock(void) {} void plat_audio_unlock(void) {}
-int main(void) { plat_init(); if (getenv("Z_PROF0")) prof_start();   /* Z_PROF0: ab Programmstart */
+/* Ohne Zufallsadressen neu starten: sonst liegt der Heap selten (~1 von 60) genau auf der festen Spieladresse Z_FIXED_IMG */
+int main(int ac, char **av) { (void)ac; int pe = personality(0xffffffff); if (pe >= 0 && !(pe & ADDR_NO_RANDOMIZE) && personality(pe | ADDR_NO_RANDOMIZE) >= 0) execv("/proc/self/exe", av);
+    plat_init(); if (getenv("Z_PROF0")) prof_start();   /* Z_PROF0: ab Programmstart */
     if (!z_load_image(getenv("Z_EXE") ? getenv("Z_EXE") : "Z.exe")) return 1; z_run(); plat_exit(0); }
