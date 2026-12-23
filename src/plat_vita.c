@@ -38,6 +38,7 @@ u32 plat_lcid(void) {
 }
 /* ---- Eingabe
  * linker Stick/Steuerkreuz: Zeiger (L halten = langsam), Kreuz: linke Maustaste, Kreis: rechte, rechter Stick: Karte scrollen
+ * Dreieck/Viereck: Zoom hinein/hinaus
  * Start: Esc (Pausemenue), Touch vorne: direkt antippen/ziehen. Rueckseite aus. */
 static float cx = Z_VW / 2, cy = Z_VH / 2; static int showc = 1, edge, tch, tx, ty, tstage;
 static u32 oldb; static u64 lastt;
@@ -61,6 +62,8 @@ static void input(void) {
     if (up & SCE_CTRL_CROSS) push(0x402, cx, cy, 1, 0);
     if (dn & SCE_CTRL_CIRCLE) push(0x401, cx, cy, 3, 0);
     if (up & SCE_CTRL_CIRCLE) push(0x402, cx, cy, 3, 0);
+    if (dn & SCE_CTRL_TRIANGLE) z_want_zoom = 1;
+    if (dn & SCE_CTRL_SQUARE) z_want_zoom = -1;
     if (dn & SCE_CTRL_START) push(0x300, 0, 0, 0, 41);
     if (up & SCE_CTRL_START) push(0x301, 0, 0, 0, 41);
     SceTouchData t; memset(&t, 0, sizeof t); sceTouchPeek(SCE_TOUCH_PORT_FRONT, &t, 1);
@@ -72,18 +75,25 @@ static void input(void) {
     } else if (tch) { tch = 0; push(0x402, tx, ty, 1, 0); tstage = 1; }
     else if (tstage) { tstage = 0; if (tx < 60 || ty < 60 || tx > Z_VW - 60 || ty > Z_VH - 60) { cx = Z_VW / 2; cy = Z_VH / 2; push(0x400, cx, cy, 0, 0); } } /* sonst scrollt die Karte weiter */
 }
-static u32 idle;
+static u32 idle; static u64 shown; static float sx = -1, sy; static int sc_;
+/* Wartezeit nutzen: Bild mit neuer Zeigerposition wiederholen */
+static void smooth(void) {
+    u64 n = sceKernelGetProcessTimeWide(); if (n - shown < 16000 || (cx == sx && cy == sy && showc == sc_)) return;
+    if (!z_gl_replay()) return;
+    if (showc) z_draw_cursor((int)cx, (int)cy);
+    vglSwapBuffers(GL_FALSE); shown = n; sx = cx; sy = cy; sc_ = showc;
+}
 int plat_poll(ZEvent *e) {
     static u64 last; u64 n = sceKernelGetProcessTimeWide();
     if (n - last > 8000) { last = n; input(); }
-    if (qh == qt) { u64 a = sceKernelGetProcessTimeWide(); sceKernelDelayThread(500); idle += sceKernelGetProcessTimeWide() - a; return 0; }
+    if (qh == qt) { smooth(); u64 a = sceKernelGetProcessTimeWide(); sceKernelDelayThread(500); idle += sceKernelGetProcessTimeWide() - a; return 0; }
     *e = q[qh++ % QN]; return 1;
 }
 static u32 idle;      /* Wartezeit der Hauptschleife in us */
 void plat_swap(void) {
     static u32 fr, t0, wmax, tl; static u64 sw; u64 a = sceKernelGetProcessTimeWide(); u32 t = plat_ticks();
     if (showc) z_draw_cursor((int)cx, (int)cy);
-    vglSwapBuffers(GL_FALSE); sw += sceKernelGetProcessTimeWide() - a;
+    vglSwapBuffers(GL_FALSE); shown = a; sx = cx; sy = cy; sc_ = showc; sw += sceKernelGetProcessTimeWide() - a;
     u32 g = t - tl; tl = t; if (fr && g > wmax) wmax = g;
     if (++fr % 256 == 0) {
         u32 d = t - t0 ? t - t0 : 1;
@@ -91,7 +101,6 @@ void plat_swap(void) {
               (d - idle / 1000.0 - sw / 1000.0) / 256, sw / 256000.0, idle / 256000.0, (unsigned)(zst.el + zst.ar), (unsigned)zst.real);
         t0 = t; wmax = 0; sw = 0; idle = 0;
     }
-    memset(&zst, 0, sizeof zst);
 }
 /* ---- Ton */
 static SceUID mtx = -1;

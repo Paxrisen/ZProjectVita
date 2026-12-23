@@ -24,16 +24,19 @@ void z_run(void);
 const char *z_path(const char *game, char *buf, size_t cap, int write);
 
 /* Plattform (plat_vita.c / plat_linux.c) */
-#define Z_VW 1920      /* Aufloesung, die das Spiel sieht (es verlangt mindestens 1024 Breite) */
+#define Z_VW 1920      /* Koordinaten von Zeiger und Touch */
 #define Z_VH 1088
+extern int z_gh;       /* Bildhoehe, die das Spiel sieht (Breite immer Z_VW) */
 typedef struct { int type, x, y, btn, sc; } ZEvent;     /* type wie SDL2: 0x300/0x301 Taste, 0x400.. Maus, 0x100 Ende */
 void plat_init(void); void plat_exit(int code) __attribute__((noreturn));
 void plat_gl_init(void); void plat_swap(void);
 int plat_poll(ZEvent *e); u32 plat_ticks(void); u32 plat_lcid(void);
 extern int plat_w, plat_h;           /* echte Bildgroesse */
 extern const char *z_base;           /* Datenordner, mit / am Ende */
-typedef struct { u32 ar, arv, el, elv, up, upb, bind, gen, real; } ZStat; extern ZStat zst;   /* Zaehler pro Bild */
+typedef struct { u32 ar, arv, el, elv, up, upb, bind, gen, real, elx; } ZStat; extern ZStat zst;   /* Zaehler pro Bild */
 void z_gl_frame(void);      /* vor dem Bildwechsel */
+void z_zoom_step(int d); void z_port_frame(void); extern int z_zoom_i, z_want_zoom;
+int z_gl_replay(void);     /* letztes Bild noch einmal zeichnen */
 void z_draw_cursor(int x, int y);
 /* Mixer */
 void z_mix(s16 *out, int frames);    /* 44100 Hz stereo */

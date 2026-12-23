@@ -11,12 +11,13 @@ int ov_open_callbacks(void *, OggVorbis_File *, const char *, long, ov_callbacks
 int ov_clear(OggVorbis_File *); long ov_read(OggVorbis_File *, char *, int, int, int, int, int *); int ov_raw_seek(OggVorbis_File *, s64); vorbis_info *ov_info(OggVorbis_File *, int);
 #endif
 /* ---- Fenster */
+int z_gh = Z_VH;
 void imp_SDL_Init(void) { RET(0); }
 void imp_SDL_QuitSubSystem(void) { RET(0); }
 void imp_SDL_Quit(void) { z_log("SDL_Quit"); plat_exit(0); }
 void imp_SDL_CreateWindow(void) { z_log("Fenster: %d x %d", (int)A(3), (int)A(4)); RET(0x100); }
 void imp_SDL_GL_CreateContext(void) { plat_gl_init(); RET(0x101); }
-void imp_SDL_GL_SwapWindow(void) { z_gl_frame(); plat_swap(); RET(0); }
+void imp_SDL_GL_SwapWindow(void) { z_gl_frame(); plat_swap(); z_port_frame(); RET(0); }
 void imp_SDL_GetNumVideoDisplays(void) { RET(1); }
 void imp_SDL_GetNumDisplayModes(void) { RET(1); }
 void imp_SDL_GetWindowDisplayIndex(void) { RET(0); }
@@ -35,6 +36,7 @@ void imp_SDL_GetTicks(void) {
 }
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
     ZEvent e; u32 p = A(0); if (!plat_poll(&e)) { RET(0); return; }
+    e.y = e.y * z_gh / Z_VH;
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
         if (e.type == 0x300 || e.type == 0x301) { M8(p + 12) = e.type == 0x300; M32(p + 16) = e.sc; }
         else if (e.type == 0x400) { M32(p + 16) = e.btn; M32(p + 20) = e.x; M32(p + 24) = e.y; }

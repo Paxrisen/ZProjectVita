@@ -35,7 +35,7 @@ static void shot(const char *n) {
 static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
 void plat_swap(void) {
     if (lx >= 0) z_draw_cursor(lx, ly);
-    { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real); memset(&zst, 0, sizeof zst); }
+    { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real);  }
     if (getenv("Z_PROF") && atoi(getenv("Z_PROF")) == frame) prof_start();
 #ifdef Z_TRACE_SEQ
     { extern int z_seq; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
@@ -46,6 +46,10 @@ void plat_swap(void) {
         if (sscanf(p, "%d:%c%n", &f, &a, &n) < 2) break;
         if (f == frame) {
             if (a == 's') { sscanf(p + n, ",%199[^;]", nm); shot(nm); }
+            else if (a == 'p') { sscanf(p + n, ",%199[^;]", nm); char b[220]; snprintf(b, sizeof b, "%s.1", nm); shot(b); int r = z_gl_replay(); if (lx >= 0) z_draw_cursor(lx, ly); shot(nm); fprintf(stderr, "replay %d\n", r); }
+            else if (a == 'z') { sscanf(p + n, ",%d", &x); z_zoom_step(x); }
+            else if (a == 'v') { fprintf(stderr, "v%d:", frame); for (u32 q = 0x222cb0; q < 0x222d20; q += 2) fprintf(stderr, " %d", *(s16 *)P(IMG + q)); fprintf(stderr, "\n"); }
+            else if (a == 'h') { sscanf(p + n, ",%199[^;]", nm); FILE *f = fopen(nm, "wb"); fwrite((void *)P(IMG + 0x77000), 1, 0x20c400, f); fclose(f); }
             else if (a == 'q') plat_exit(0);
             else if (a == 'd') { int x2, y2; sscanf(p + n, ",%d,%d,%d,%d", &x, &y, &x2, &y2); push(0x401, x, y, 1, 0);   /* ziehen */
                 for (int k = 1; k <= 8; k++) { later[nl & 63].t = 0x400; later[nl & 63].x = x + (x2 - x) * k / 8; later[nl & 63].y = y + (y2 - y) * k / 8; later[nl & 63].b = 1; later[nl++ & 63].at = frame + k; }

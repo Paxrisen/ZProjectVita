@@ -68,7 +68,7 @@ tools/monkey.sh spiel 15000 1 2              # Stresstest mit Zufallsklicks
 cmake -S . -B build/vita && cmake --build build/vita -j2    # -> build/vita/Z-Vita_v0.1.vpk (~2 min)
 python3 tools/zdis.py Z.exe 46daa0 60        # Disassembly mit Import- und Textnamen; "xref name" sucht Verwendungen
 ```
-Steuerung: linker Stick/Steuerkreuz Zeiger (L langsam), Kreuz links, Kreis rechts, rechter Stick scrollt, START Pausemenü, Touch direkt.
+Steuerung: linker Stick/Steuerkreuz Zeiger (L langsam), Kreuz links, Kreis rechts, rechter Stick scrollt, Dreieck/Viereck Zoom, START Pausemenü, Touch direkt.
 Auf der Vita: kompletter GOG-Ordner nach `ux0:data/Z/` (dort liegt auch `Z.exe`).
 
 Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, dann `pc - (Ladeadresse zvita) + 0x81000000` mit
@@ -85,10 +85,12 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   vitaGL ist ohne Fehlerprüfung gebaut. Seit v0.1.1 führt `src/z_gl.c` Buch über Texturen und lässt solche Zeichenbefehle aus.
 - v0.1.1 auf der Vita: läuft bis ins Level, aber ~2 Bilder/s im Spiel, Intro-Ton "etwas falsch".
   Ursache Tempo: ~2700 Zeichenbefehle pro Bild (jede Kachel eigene Textur). Übersetzter Code selbst braucht fast nichts.
-- v0.2: Sammeltextur + Bündelung in `src/z_gl.c` (~32 Zeichenbefehle), Taktgeber ohne aufsummierte Verspätung (`imp_SDL_GetTicks`),
-  Musik linear interpoliert, Log mit Zeiten pro Bild. Bild unter Linux pixelgleich zu vorher. **Auf der Vita noch nicht getestet.**
+- v0.2 auf der Vita: spielbar, konstant 16,9 Bilder/s (Sollwert des Spiels 17), ~11 ms Rechenzeit pro Bild.
+- v0.3 (Vita-Test steht aus): Zoom im Level mit Dreieck/Viereck (`src/z_port.c`, Szenenbreite bei 0x475dd0; Stufe 1 = pixelgenau, Seitenverhältnis
+  korrigiert über `z_gh` 1160), Zeiger mit bis zu 60/s durch Wiederholen des letzten Bildes (`z_gl_replay`).
+- Wunsch des Nutzers: Oberfläche wie im Original 1996, siehe `docs/ORIGINAL_UI.md` (Entwurf gezeigt).
 - Nicht geprüft: weitere Level, Sieg/Niederlage.
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
 - Mehrspieler ist abgeschaltet.
 
-**Nächster Schritt:** Rückmeldung/Log von v0.2 auswerten, dann Etappe 4.
+**Nächster Schritt:** Rückmeldung zu v0.3, dann Original-Oberfläche nach `docs/ORIGINAL_UI.md`.

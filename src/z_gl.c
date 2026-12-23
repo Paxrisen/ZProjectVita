@@ -21,6 +21,35 @@ void glPushMatrix(void), glPopMatrix(void), glLoadIdentity(void);
 #endif
 /* Zustand mitschreiben, damit der Mauszeiger gezeichnet werden kann, ohne das Spiel zu stoeren */
 static struct { u32 a[4]; } vp, tp; static float col[4] = {1, 1, 1, 1}; static int en_tex, en_sc;
+/* ---- Aufzeichnung des letzten Bildes: das Spiel zeichnet nur 17-mal pro Sekunde. In der Wartezeit wird dasselbe Bild
+ * mit neuer Zeigerposition wiederholt (z_gl_replay), damit der Zeiger fluessig laeuft. */
+enum { C_COL, C_EN, C_DIS, C_SCI, C_BLF, C_CLR, C_MM, C_ORTHO, C_ROT, C_TRA, C_PUSH, C_POP, C_ID, C_LW, C_TEX, C_DRAW, C_VP };
+typedef struct { int op; float f[6]; int i[4]; } Cmd;
+#define NCMD 1500
+#define NRV 40000
+static Cmd cl[NCMD]; static int ncl, rec_ok; static float rp[NRV * 2], rt[NRV * 2]; static int nrv;
+static struct { float c[4]; int tex, sci, bl, bs, bd, s[4]; u32 t; } s0, st = {{1, 1, 1, 1}, 0, 0, 0, 1, 0, {0, 0, 960, 544}, 0};
+static u32 real;                                         /* wirklich gebundene Textur */
+static void run(const Cmd *c) {
+    switch (c->op) {
+    case C_COL: glColor4f(c->f[0], c->f[1], c->f[2], c->f[3]); break;
+    case C_EN: glEnable(c->i[0]); break; case C_DIS: glDisable(c->i[0]); break;
+    case C_SCI: glScissor(c->i[0], c->i[1], c->i[2], c->i[3]); break; case C_VP: glViewport(c->i[0], c->i[1], c->i[2], c->i[3]); break;
+    case C_BLF: glBlendFunc(c->i[0], c->i[1]); break; case C_CLR: glClear(c->i[0]); break; case C_MM: glMatrixMode(c->i[0]); break;
+    case C_ORTHO: glOrtho(c->f[0], c->f[1], c->f[2], c->f[3], c->f[4], c->f[5]); break;
+    case C_ROT: glRotatef(c->f[0], c->f[1], c->f[2], c->f[3]); break; case C_TRA: glTranslatef(c->f[0], c->f[1], c->f[2]); break;
+    case C_PUSH: glPushMatrix(); break; case C_POP: glPopMatrix(); break; case C_ID: glLoadIdentity(); break; case C_LW: glLineWidth(c->f[0]); break;
+    case C_TEX: real = c->i[0]; glBindTexture(0xde1, real); break;
+    case C_DRAW: glVertexPointer(2, 0x1406, 0, rp + 2 * c->i[1]); glTexCoordPointer(2, 0x1406, 0, rt + 2 * c->i[1]); glDrawArrays(c->i[0], 0, c->i[2]); break;
+    }
+}
+static void cmd(int op, const float *f, int nf, int a, int b, int c, int d) {
+    Cmd k; memset(&k, 0, sizeof k); k.op = op; for (int j = 0; j < nf; j++) k.f[j] = f[j]; k.i[0] = a; k.i[1] = b; k.i[2] = c; k.i[3] = d;
+    if (op == C_COL) memcpy(st.c, f, 16); else if (op == C_BLF) { st.bs = a; st.bd = b; } else if (op == C_SCI) memcpy(st.s, k.i, 16);
+    else if (op == C_EN || op == C_DIS) { int on = op == C_EN; if (a == 0xde1) st.tex = on; else if (a == 0xc11) st.sci = on; else if (a == 0xbe2) st.bl = on; }
+    else if (op == C_TEX) st.t = a;
+    run(&k); if (ncl < NCMD) cl[ncl++] = k; else rec_ok = 0;
+}
 static void track(u32 c, int on) { if (c == 0xde1) en_tex = on; else if (c == 0xc11) en_sc = on; }
 /* vitaGL prueft Texturnummern nicht. Das Spiel bindet aber z. B. im ersten Bild (0x429040) eine noch nicht gesetzte Nummer:
  * PC-Treiber zeichnen dann einfach nichts, vitaGL stuerzt ab. Deshalb hier Buch fuehren und solche Zeichenbefehle auslassen. */
@@ -44,8 +73,7 @@ static u8 *pgmem[NPG];                                   /* direkter Zugriff auf
 typedef struct { s16 pg, y, h, x; } Shelf; static Shelf shelf[1024]; static int nsh;
 static struct { Slot s; u32 fr; } freeq[NTEX]; static int nfq;
 static u32 frameno;
-static u32 real;                                         /* wirklich gebundene Textur */
-static void rbind(u32 id) { if (real != id) { real = id; glBindTexture(0xde1, id); } }
+static void rbind(u32 id) { if (real != id) cmd(C_TEX, 0, 0, id, 0, 0, 0); }
 static void params(void) { glTexParameteri(0xde1, 0x2801, 0x2601); glTexParameteri(0xde1, 0x2800, 0x2601); glTexParameteri(0xde1, 0x2802, 0x812f); glTexParameteri(0xde1, 0x2803, 0x812f); }
 static int newpage(void) {
     if (npg == NPG) return 0;
@@ -87,9 +115,22 @@ static void slot_write(Slot s, const u32 *px) {
 /* Buendel */
 #define NBV 6144
 static float bp[NBV * 2], bt[NBV * 2]; static int nbv; static u32 btex;
-static void draw_own(int mode, const float *p, const float *t, int n) { glVertexPointer(2, 0x1406, 0, p); glTexCoordPointer(2, 0x1406, 0, t); glDrawArrays(mode, 0, n); zst.real++; }
+static void draw_own(int mode, const float *p, const float *t, int n) {
+    zst.real++;
+    if (nrv + n > NRV) { rec_ok = 0; glVertexPointer(2, 0x1406, 0, p); glTexCoordPointer(2, 0x1406, 0, t); glDrawArrays(mode, 0, n); return; }
+    memcpy(rp + 2 * nrv, p, n * 8); memcpy(rt + 2 * nrv, t, n * 8); cmd(C_DRAW, 0, 0, mode, nrv, n, 0); nrv += n;
+}
 static void flush(void) { if (nbv) { rbind(btex); draw_own(4, bp, bt, nbv); nbv = 0; } }
-void z_gl_frame(void) { flush(); frameno++; }
+static int ended;
+void z_gl_frame(void) { flush(); frameno++; ended = 1; }
+static void begin(void) { if (ended) { ended = 0; ncl = nrv = 0; rec_ok = 1; s0 = st; } }      /* erster Befehl eines neuen Bildes */
+int z_gl_replay(void) {
+    if (!ended || !rec_ok || !ncl) return 0;
+    glColor4f(s0.c[0], s0.c[1], s0.c[2], s0.c[3]); if (s0.tex) glEnable(0xde1); else glDisable(0xde1); if (s0.sci) glEnable(0xc11); else glDisable(0xc11);
+    if (s0.bl) glEnable(0xbe2); else glDisable(0xbe2); glBlendFunc(s0.bs, s0.bd); glScissor(s0.s[0], s0.s[1], s0.s[2], s0.s[3]); real = s0.t; glBindTexture(0xde1, real);
+    for (int k = 0; k < ncl; k++) run(&cl[k]);
+    return 1;
+}
 static void bind(u32 id) { cur = id; }
 /* alle Zeichenbefehle des Spiels: Punkte einsammeln (idx = 0: fortlaufend ab first) */
 static void draw(u32 mode, int n, u32 idx, int first) {
@@ -118,15 +159,15 @@ static void draw(u32 mode, int n, u32 idx, int first) {
 }
 static void sc(int *x, int *y, int *w, int *h) {   /* Rechteck ganzzahlig umrechnen, Raender mitnehmen */
     int x1 = *x + *w, y1 = *y + *h;
-    *x = *x * plat_w / Z_VW; *y = *y * plat_h / Z_VH; x1 = (x1 * plat_w + Z_VW - 1) / Z_VW; y1 = (y1 * plat_h + Z_VH - 1) / Z_VH;
+    *x = *x * plat_w / Z_VW; *y = *y * plat_h / z_gh; x1 = (x1 * plat_w + Z_VW - 1) / Z_VW; y1 = (y1 * plat_h + z_gh - 1) / z_gh;
     *x = *x < 0 ? 0 : *x; *y = *y < 0 ? 0 : *y; x1 = x1 > plat_w ? plat_w : x1; y1 = y1 > plat_h ? plat_h : y1;
     *w = x1 > *x ? x1 - *x : 0; *h = y1 > *y ? y1 - *y : 0;
 }
-void imp_glScissor(void) { SEQ(glScissor) flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); glScissor(x, y, w, h); RETS(0, 4); }
-void imp_glViewport(void) { SEQ(glViewport) flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); glViewport(x, y, w, h); RETS(0, 4); }
-void imp_glBindTexture(void) { SEQ(glBindTexture) zst.bind++; if (A(0) == 0xde1) bind(A(1)); RETS(0, 2); }
+void imp_glScissor(void) { SEQ(glScissor) begin(); flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); cmd(C_SCI, 0, 0, x, y, w, h); RETS(0, 4); }
+void imp_glViewport(void) { SEQ(glViewport) begin(); flush(); int x = A(0), y = A(1), w = A(2), h = A(3); sc(&x, &y, &w, &h); cmd(C_VP, 0, 0, x, y, w, h); RETS(0, 4); }
+void imp_glBindTexture(void) { SEQ(glBindTexture) begin(); zst.bind++; if (A(0) == 0xde1) bind(A(1)); RETS(0, 2); }
 void imp_glTexImage2D(void) {
-    SEQ(glTexImage2D) s32 w = A(3), h = A(4); u32 px = A(8);
+    SEQ(glTexImage2D) begin(); s32 w = A(3), h = A(4); u32 px = A(8);
     if (w <= 0 || h <= 0 || !cur || cur >= NTEX || !tst[cur] || A(1)) { z_log("Textur verworfen: Nr. %x, %d x %d", (unsigned)cur, (int)w, (int)h); RETS(0, 9); return; }
     zst.up++; zst.upb += w * h * 4;
     slot_free(cur);                                   /* alter Platz wird erst nach einigen Bildern neu benutzt */
@@ -138,28 +179,28 @@ void imp_glTexImage2D(void) {
     rbind(cur); glTexImage2D(0xde1, 0, 0x1908, w, h, 0, A(6), A(7), px ? PTR(px) : 0); params(); tst[cur] = 2; RETS(0, 9);
 }
 void imp_glTexParameteri(void) { SEQ(glTexParameteri) RETS(0, 3); }
-void imp_glBlendFunc(void) { SEQ(glBlendFunc) flush(); glBlendFunc(A(0), A(1)); RETS(0, 2); }
-void imp_glEnable(void) { SEQ(glEnable) u32 c = A(0); if (!(c == 0xde1 && en_tex) && !(c == 0xc11 && en_sc)) { flush(); track(c, 1); glEnable(c); } RETS(0, 1); }
-void imp_glDisable(void) { SEQ(glDisable) u32 c = A(0); if (!(c == 0xde1 && !en_tex) && !(c == 0xc11 && !en_sc)) { flush(); track(c, 0); glDisable(c); } RETS(0, 1); }
+void imp_glBlendFunc(void) { SEQ(glBlendFunc) begin(); flush(); cmd(C_BLF, 0, 0, A(0), A(1), 0, 0); RETS(0, 2); }
+void imp_glEnable(void) { SEQ(glEnable) begin(); u32 c = A(0); if (!(c == 0xde1 && en_tex) && !(c == 0xc11 && en_sc)) { flush(); track(c, 1); cmd(C_EN, 0, 0, c, 0, 0, 0); } RETS(0, 1); }
+void imp_glDisable(void) { SEQ(glDisable) begin(); u32 c = A(0); if (!(c == 0xde1 && !en_tex) && !(c == 0xc11 && !en_sc)) { flush(); track(c, 0); cmd(C_DIS, 0, 0, c, 0, 0, 0); } RETS(0, 1); }
 void imp_glGenTextures(void) { SEQ(glGenTextures) u32 n = A(0), p = A(1); zst.gen += n; glGenTextures(n, PTR(p)); for (u32 k = 0; k < n; k++) { u32 id = M32(p + 4 * k); if (id < NTEX) tst[id] = 1; } RETS(0, 2); }
-void imp_glDeleteTextures(void) { SEQ(glDeleteTextures) u32 n = A(0), p = A(1); for (u32 k = 0; k < n; k++) { GLuint id = M32(p + 4 * k); if (id && id < NTEX && tst[id]) { if (nbv && btex == id) flush(); slot_free(id); tst[id] = 0; if (cur == id) cur = 0; if (real == id) rbind(0); glDeleteTextures(1, &id); } } RETS(0, 2); }
+void imp_glDeleteTextures(void) { SEQ(glDeleteTextures) begin(); u32 n = A(0), p = A(1); for (u32 k = 0; k < n; k++) { GLuint id = M32(p + 4 * k); if (id && id < NTEX && tst[id]) { if (nbv && btex == id) flush(); slot_free(id); tst[id] = 0; if (cur == id) cur = 0; if (real == id) rbind(0); glDeleteTextures(1, &id); } } RETS(0, 2); }
 void imp_glEnableClientState(void) { SEQ(glEnableClientState) glEnableClientState(A(0)); RETS(0, 1); }
-void imp_glClear(void) { SEQ(glClear) flush(); glClear(A(0)); RETS(0, 1); }
+void imp_glClear(void) { SEQ(glClear) begin(); flush(); cmd(C_CLR, 0, 0, A(0), 0, 0, 0); RETS(0, 1); }
 void imp_glClearColor(void) { SEQ(glClearColor) glClearColor(AF(0), AF(1), AF(2), AF(3)); RETS(0, 4); }
-void imp_glDrawElements(void) { SEQ(glDrawElements) zst.el++; zst.elv += A(1); draw(A(0), A(1), A(3), 0); RETS(0, 4); }
-void imp_glDrawArrays(void) { SEQ(glDrawArrays) zst.ar++; zst.arv += A(2); draw(A(0), A(2), 0, A(1)); RETS(0, 3); }
-void imp_glOrtho(void) { SEQ(glOrtho) flush(); glOrtho(AD(0), AD(2), AD(4), AD(6), AD(8), AD(10)); RETS(0, 12); }
-void imp_glColor4f(void) { SEQ(glColor4f) flush(); for (int k = 0; k < 4; k++) col[k] = AF(k); glColor4f(AF(0), AF(1), AF(2), AF(3)); RETS(0, 4); }
-void imp_glColor4ub(void) { SEQ(glColor4ub) flush(); for (int k = 0; k < 4; k++) col[k] = (u8)A(k) / 255.f; glColor4ub(A(0), A(1), A(2), A(3)); RETS(0, 4); }
-void imp_glRotatef(void) { SEQ(glRotatef) flush(); glRotatef(AF(0), AF(1), AF(2), AF(3)); RETS(0, 4); }
-void imp_glTranslatef(void) { SEQ(glTranslatef) flush(); glTranslatef(AF(0), AF(1), AF(2)); RETS(0, 3); }
-void imp_glMatrixMode(void) { SEQ(glMatrixMode) flush(); glMatrixMode(A(0)); RETS(0, 1); }
-void imp_glLineWidth(void) { SEQ(glLineWidth) flush(); glLineWidth(AF(0)); RETS(0, 1); }
+void imp_glDrawElements(void) { SEQ(glDrawElements) begin(); zst.el++; zst.elv += A(1); zst.elx++; draw(A(0), A(1), A(3), 0); RETS(0, 4); }
+void imp_glDrawArrays(void) { SEQ(glDrawArrays) begin(); zst.ar++; zst.arv += A(2); draw(A(0), A(2), 0, A(1)); RETS(0, 3); }
+void imp_glOrtho(void) { SEQ(glOrtho) begin(); flush(); float f[6]; for (int k = 0; k < 6; k++) f[k] = (float)AD(2 * k); cmd(C_ORTHO, f, 6, 0, 0, 0, 0); RETS(0, 12); }
+void imp_glColor4f(void) { SEQ(glColor4f) begin(); flush(); for (int k = 0; k < 4; k++) col[k] = AF(k); cmd(C_COL, col, 4, 0, 0, 0, 0); RETS(0, 4); }
+void imp_glColor4ub(void) { SEQ(glColor4ub) begin(); flush(); for (int k = 0; k < 4; k++) col[k] = (u8)A(k) / 255.f; cmd(C_COL, col, 4, 0, 0, 0, 0); RETS(0, 4); }
+void imp_glRotatef(void) { SEQ(glRotatef) begin(); flush(); float f[4] = {AF(0), AF(1), AF(2), AF(3)}; cmd(C_ROT, f, 4, 0, 0, 0, 0); RETS(0, 4); }
+void imp_glTranslatef(void) { SEQ(glTranslatef) begin(); flush(); float f[3] = {AF(0), AF(1), AF(2)}; cmd(C_TRA, f, 3, 0, 0, 0, 0); RETS(0, 3); }
+void imp_glMatrixMode(void) { SEQ(glMatrixMode) begin(); flush(); cmd(C_MM, 0, 0, A(0), 0, 0, 0); RETS(0, 1); }
+void imp_glLineWidth(void) { SEQ(glLineWidth) begin(); flush(); float f = AF(0); cmd(C_LW, &f, 1, 0, 0, 0, 0); RETS(0, 1); }
 void imp_glVertexPointer(void) { SEQ(glVertexPointer) memcpy(vp.a, PTR(cpu.esp + 4), 16); RETS(0, 4); }
 void imp_glTexCoordPointer(void) { SEQ(glTexCoordPointer) memcpy(tp.a, PTR(cpu.esp + 4), 16); RETS(0, 4); }
-void imp_glPushMatrix(void) { SEQ(glPushMatrix) flush(); glPushMatrix(); RETS(0, 0); }
-void imp_glPopMatrix(void) { SEQ(glPopMatrix) flush(); glPopMatrix(); RETS(0, 0); }
-void imp_glLoadIdentity(void) { SEQ(glLoadIdentity) flush(); glLoadIdentity(); RETS(0, 0); }
+void imp_glPushMatrix(void) { SEQ(glPushMatrix) begin(); flush(); cmd(C_PUSH, 0, 0, 0, 0, 0, 0); RETS(0, 0); }
+void imp_glPopMatrix(void) { SEQ(glPopMatrix) begin(); flush(); cmd(C_POP, 0, 0, 0, 0, 0, 0); RETS(0, 0); }
+void imp_glLoadIdentity(void) { SEQ(glLoadIdentity) begin(); flush(); cmd(C_ID, 0, 0, 0, 0, 0, 0); RETS(0, 0); }
 #ifdef Z_TRACE_SEQ
 int z_seq; void seq(const char *n) { u32 a[4]; memcpy(a, PTR(cpu.esp + 4), 16); if (z_seq) fprintf(stderr, "Q %s %x %x %x %x\n", n, a[0], a[1], a[2], a[3]); }
 #endif
@@ -169,7 +210,6 @@ void z_draw_cursor(int cx, int cy) {
     static const u8 tri[5][3] = {{0, 1, 2}, {0, 2, 5}, {0, 5, 6}, {2, 3, 4}, {2, 4, 5}};
     static float buf[2][30];
     if (!vp.a[3]) return;
-    flush();
     glDisable(0xc11); glDisable(0xde1);
     glMatrixMode(0x1701); glPushMatrix(); glLoadIdentity(); glOrtho(0, Z_VW, Z_VH, 0, -1, 1);
     glMatrixMode(0x1700); glPushMatrix(); glLoadIdentity();
