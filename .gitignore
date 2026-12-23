@@ -1,0 +1,20 @@
+# NIEMALS Spieldateien oder daraus erzeugten Code hochladen (Repo ist oeffentlich!)
+*.exe
+*.dll
+*.vpk
+*.jvv
+*.jvi
+*.rsc
+*.RAW
+*.raw
+*.ogg
+*.MAP
+*.BLK
+*.PAL
+*.DAT
+*.dat
+*.BIN
+/gen/
+/build/
+/spiel/
+__pycache__/
