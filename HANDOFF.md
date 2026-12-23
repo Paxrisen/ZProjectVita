@@ -52,7 +52,7 @@ Der dortige Übersetzer kann kein SSE, Z braucht es. Deshalb neuer Übersetzer a
 ## Laufzeit (Etappe 2)
 | Datei | Inhalt |
 |---|---|
-| `src/z_core.c` | `Z.exe` laden (nur Daten, SHA/Kopf wird geprüft), Zeiger anpassen, indirekte Aufrufe, Start (Konstruktoren, WinMain 0x46daa0) |
+| `src/z_core.c` | `Z.exe` laden (nur Daten, nur der Dateikopf wird geprüft), Zeiger anpassen, indirekte Aufrufe, Start (Konstruktoren, WinMain 0x46daa0) |
 | `src/z_libc.c` | MSVCR110/KERNEL32: printf, Dateien, Zufall (wie MSVC), Sortieren, Zeit |
 | `src/z_sdl.c` | SDL2, eigener Mischer (44100 Hz stereo, Musik per vorbisfile), Netzwerk als Attrappe |
 | `src/z_gl.c` | OpenGL, Umrechnung 1920x1088 -> 960x544, eigener Mauszeiger |
