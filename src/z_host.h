@@ -23,6 +23,9 @@ int z_load_image(const char *path);
 void z_run(void);
 const char *z_path(const char *game, char *buf, size_t cap, int write);
 
+u8 *z_slurp(const char *game, size_t *len);      /* ganze Datei lesen (malloc) */
+const char *z_io_stat(void);                    /* Dateizugriffe seit dem letzten Aufruf */
+
 /* Plattform (plat_vita.c / plat_linux.c) */
 #define Z_VW 1920      /* Koordinaten von Zeiger und Touch */
 #define Z_VH 1088
@@ -30,7 +33,7 @@ extern int z_gh;       /* Bildhoehe, die das Spiel sieht (Breite immer Z_VW) */
 typedef struct { int type, x, y, btn, sc; } ZEvent;     /* type wie SDL2: 0x300/0x301 Taste, 0x400.. Maus, 0x100 Ende */
 void plat_init(void); void plat_exit(int code) __attribute__((noreturn));
 void plat_gl_init(void); void plat_swap(void);
-int plat_poll(ZEvent *e); u32 plat_ticks(void); u32 plat_lcid(void);
+int plat_poll(ZEvent *e); u32 plat_ticks(void); u32 plat_real_ms(void); u32 plat_lcid(void);
 extern int plat_w, plat_h;           /* echte Bildgroesse */
 extern const char *z_base;           /* Datenordner, mit / am Ende */
 typedef struct { u32 ar, arv, el, elv, up, upb, bind, gen, real, elx; } ZStat; extern ZStat zst;   /* Zaehler pro Bild */

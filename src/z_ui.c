@@ -1,7 +1,7 @@
 /* Umschaltbare Oberflaeche "Original 1996": Seitenleiste rechts, Leiste unten, aus den Bildern in NSNEWPAN.DAT.
  * Das Spiel zeichnet seine heutige Anzeige weiter, aber ins Leere (z_supp); Portraetkarte und Minikarte werden dabei
  * in die Seitenleiste umgelenkt (z_target). Die Knoepfe rufen dieselben Spielfunktionen auf wie die heutigen Symbole. */
-#include "z_host.h"
+#include "z_port.h"
 #define W16(a) (*(s16 *)P(IMG + (a) - 0x400000))
 #define W32(a) (*(u32 *)P(IMG + (a) - 0x400000))
 #define B8(a) (*(s8 *)P(IMG + (a) - 0x400000))
@@ -46,11 +46,11 @@ static void pan(int k, float x, float y) { part(k, 0, 0, iw[k], ih[k], PX + x * 
 static void bar(int k, float x, float y) { part(k, 0, 0, iw[k], ih[k], x * S, PY + y * S, iw[k] * S, ih[k] * S); }      /* unten */
 /* ---- Knoepfe. up/down/off: Bildnummern */
 typedef struct { int side; float x, y, w, h; int up, down, off; u32 fn; int press; } Btn;
-enum { B_R, B_F, B_G, B_B, B_A, B_Z, B_MENU, NB };
+enum { B_R, B_F, B_G, B_B, B_A, B_Z, B_MENU, B_VITA, NB };
 static Btn bt[NB] = {
     {1, 5, 262, 24, 20, 27, 28, 29, 0x411fc0, 0}, {1, 35, 262, 24, 20, 33, 34, 35, 0x412450, 0}, {1, 65, 262, 24, 20, 30, 31, 32, 0x4120b0, 0},
     {0, 6, 7, 24, 20, 24, 25, 26, 0x411f80, 0}, {0, 36, 7, 24, 20, 42, 43, 44, 0x411f10, 0}, {0, 66, 7, 24, 20, 21, 22, 23, 0, 0},
-    {0, 687, 7, 56, 20, 36, 37, 38, 0x411f40, 0}};
+    {0, 687, 7, 56, 20, 36, 37, 38, 0x411f40, 0}, {0, 636, 7, 44, 20, 0, 0, 0, 0, 0}};
 static int enabled(int k) {
     int p = B8(0x622dc2) & 3;
     switch (k) { case B_R: return B8(0x622de9 + p) != 0; case B_F: return B8(0x622de1 + p) != 0; case B_G: return B8(0x622de5 + p) != 0; case B_B: return B8(0x622ded + p) != 0; case B_A: return B8(0x4d02e6) != 0; }
@@ -58,6 +58,9 @@ static int enabled(int k) {
 }
 static void rect(const Btn *b, float *x, float *y, float *w, float *h) { *x = (b->side ? PX : 0) + b->x * S; *y = (b->side ? 0 : PY) + b->y * S; *w = b->w * S; *h = b->h * S; }
 static u32 call(u32 fn) { CPU s = cpu; z_guest_call(IMG + fn - 0x400000, 0, 0); u32 r = cpu.eax; cpu = s; return r; }
+/* Knopf per Vita-Taste: 0 Roboter, 1 Fahrzeug, 2 Geschuetz, 3 Gebaeude, 4 Alarm */
+static int lev; int z_ui_can(void) { return lev; }
+void z_ui_press(int k) { if (lev && k >= 0 && k <= B_A && enabled(k)) { bt[k].press = 4; call(bt[k].fn); } }
 /* ---- Lage der Minikarte: Spielpunkte -> Kasten in der Seitenleiste */
 static float mx, my, mw, mh, us, ut;       /* Zielbereich, Massstab */
 static float vuw(void) { return u2f(W32(0x680d00)) * 2 / 3; }
@@ -113,7 +116,7 @@ void f_46ade0(void) {
     if (mx + mw < bx + bw) part(14, 2, 2, 2, 2, mx + mw, a * S, bx + bw - mx - mw, (b - a) * S);
     int p = B8(0x622dc2) & 3; pan(116 + 2 * p, 5, 6);
     digit(B8(0x622d9d), 36, 7); digits(B8(0x622d9e), 50, 7); digits(B8(0x622d9f), 74, 7);
-    for (int k = 0; k < NB; k++) { Btn *q = &bt[k]; int i = !enabled(k) ? q->off : q->press ? q->down : q->up; if (q->press) q->press--; if (q->side) pan(i, q->x, q->y); else bar(i, q->x, q->y); }
+    for (int k = 0; k < NB; k++) { Btn *q = &bt[k]; int i = !enabled(k) ? q->off : q->press ? q->down : q->up; if (q->press) q->press--; if (k == B_VITA) { float x, y, w, h; rect(q, &x, &y, &w, &h); z_vita_button(x, y, w, h); } else if (q->side) pan(i, q->x, q->y); else bar(i, q->x, q->y); }
     part(67, 0, 0, 28, 24, 95 * S, PY + 5 * S, 28 * S, 24 * S);
     for (int k = 0; k < 2; k++) {
         CPU s = cpu; cpu.ecx = k; z_guest_call(IMG + 0x10510, 0, 0); int n = (s16)cpu.eax + B8(0x622ddd + k); cpu = s; if (n > 99) n = 99; if (n < 0) n = 0;
@@ -134,7 +137,7 @@ int z_ui_event(ZEvent *e) {
     if (z == C_MAP) { x = x < mx + 1 ? mx + 1 : x > mx + mw - 1 ? mx + mw - 1 : x; y = y < my + 1 ? my + 1 : y > my + mh - 1 ? my + mh - 1 : y;
         e->x = (int)((W16(0x49c5a0) + (x - mx) / us) / vuw() * Z_VW); e->y = (int)((W16(0x49c5a8) + (y - my) / ut) / vuh() * Z_VH); return 1; }
     if (e->type == 0x401) for (int k = 0; k < NB; k++) { float rx, ry, rw, rh; rect(&bt[k], &rx, &ry, &rw, &rh);
-        if (x >= rx - 3 && x < rx + rw + 3 && y >= ry - 3 && y < ry + rh + 3 && enabled(k)) { bt[k].press = 4; if (k == B_Z) z_want_zoom = 9; else call(bt[k].fn); break; } }
+        if (x >= rx - 3 && x < rx + rw + 3 && y >= ry - 3 && y < ry + rh + 3 && enabled(k)) { bt[k].press = 4; if (k == B_Z) z_want_zoom = 9; else if (k == B_VITA) z_want_menu = 1; else call(bt[k].fn); break; } }
     if (e->type != 0x400) return 0;
     if (x > 955 || y > 540) { world(e, x > 955 ? PX : x, y > 540 ? PY : y); return 1; }       /* aeusserster Rand: Karte scrollen */
     world(e, PX / 2, PY / 2); return 1;                     /* sonst nicht weiterscrollen */
@@ -142,6 +145,7 @@ int z_ui_event(ZEvent *e) {
 /* ---- Klickflaechen des Spiels: eigene Kopie der Tabelle 0x499d78 ohne die versteckten Symbole */
 static u32 tab;
 void z_ui_frame(int inlevel) {
+    lev = inlevel;
     if (z_ui_on && inlevel) load();
     int on = z_ui_on && ok && inlevel; u32 org = IMG + 0x99d78;
     if (!tab) tab = G(z_malloc(24 * 16));

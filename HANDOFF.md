@@ -22,7 +22,7 @@ Geprüfte Alternativen:
 - [ ] 3. Erste VPK `Z-Vita_v0.1.vpk` gebaut, **Test auf der Vita steht aus**; Log: `ux0:data/Z/z-vita.log`
 - [ ] 4. Ein Level spielbar: Stick/Touch als Maus, Ton, Musik, Speichern
 - [ ] 5. Zwischenvideos (JVI/JVV; Decoder steckt in der EXE), Tempo, Sprachen
-- [ ] 6. Vita-Menü DE/EN, Tastenbelegung, Bubble/LiveArea ohne fremdes Material
+- [x] 6. Vita-Menü DE/EN, Tastenbelegung, Medaillen (v0.5), Bubble/LiveArea ohne fremdes Material
 - [ ] 7. Veröffentlichung: VPK ohne Spielcode + Patcher aus eigener `Z.exe` (Vorbild C2-Vita)
 
 ## Umgebung einrichten
@@ -68,7 +68,8 @@ tools/monkey.sh spiel 15000 1 2              # Stresstest mit Zufallsklicks
 cmake -S . -B build/vita && cmake --build build/vita -j2    # -> build/vita/Z-Vita_v0.1.vpk (~2 min)
 python3 tools/zdis.py Z.exe 46daa0 60        # Disassembly mit Import- und Textnamen; "xref name" sucht Verwendungen
 ```
-Steuerung: linker Stick/Steuerkreuz Zeiger (L langsam), Kreuz links, Kreis rechts, rechter Stick scrollt, Dreieck/Viereck Zoom, SELECT Oberfläche, START Pausemenü, Touch direkt.
+Steuerung (Standard, frei belegbar): linker Stick/Steuerkreuz Zeiger, Kreuz und L = linke Maustaste, Kreis und R = rechte, rechter Stick scrollt,
+Dreieck/Viereck Zoom, SELECT Oberfläche, START Pausemenü, START+SELECT Vita-Menü (fest), Touch direkt.
 Auf der Vita: kompletter GOG-Ordner nach `ux0:data/Z/` (dort liegt auch `Z.exe`).
 
 Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, dann `pc - (Ladeadresse zvita) + 0x81000000` mit
@@ -87,9 +88,14 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   Ursache Tempo: ~2700 Zeichenbefehle pro Bild (jede Kachel eigene Textur). Übersetzter Code selbst braucht fast nichts.
 - v0.2 auf der Vita: spielbar, konstant 16,9 Bilder/s (Sollwert des Spiels 17), ~11 ms Rechenzeit pro Bild.
 - v0.3 auf der Vita: Zoom und Zeiger ok, 17 Bilder/s, Level 1 vom Nutzer gewonnen, Level 2 lädt.
-- v0.4 (Vita-Test steht aus): umschaltbare Original-Oberfläche 1996, Einzelheiten in `docs/ORIGINAL_UI.md`.
+- v0.4 auf der Vita: läuft mit 17 Bildern/s; umschaltbare Original-Oberfläche 1996, Einzelheiten in `docs/ORIGINAL_UI.md`.
 - Nicht geprüft: Level ab 2, Fabriken/Fahrzeuge im Original-Modus, Niederlage.
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
 - Mehrspieler ist abgeschaltet.
 
-**Nächster Schritt:** Rückmeldung zu v0.4; danach Ladezeiten (Start ~10 s), Vita-Menü DE/EN, Medaillen, Patcher.
+- v0.5 (**Vita-Test steht aus**), Einzelheiten in `docs/VITA_MENUE.md`: Vita-Menü, Medaillen, Update-Verlauf, Tastenbelegung, Lautstärken,
+  Intro überspringen, Auswahl behalten, schnelleres Laden. Linux: alle Menüseiten, Sieg und Niederlage (künstlich ausgelöst), 4 Zufallsläufe je 5000 Bilder.
+- Hauptmenü von 1996: in den GOG-Dateien liegen nur die goldenen Schriftzüge (`frontend.png`), der Hintergrund fehlt. Deshalb bleibt das heutige Hauptmenü.
+
+**Nächster Schritt:** Rückmeldung zu v0.5 (Ladezeiten im Log: Zeilen "Pause ... ms: ... Dateien"); danach Knopf T, 3/4-Spieler-Leiste, Fabriken prüfen.
+Patcher erst, wenn der Nutzer es sagt.

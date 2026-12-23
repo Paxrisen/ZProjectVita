@@ -1,5 +1,5 @@
 /* Ersatz fuer SDL2, SDL2_mixer (eigener Mischer) und WS2_32 */
-#include "z_host.h"
+#include "z_port.h"
 #include <stdlib.h>
 #ifdef __vita__
 #include <vorbis/vorbisfile.h>
@@ -36,6 +36,7 @@ void imp_SDL_GetTicks(void) {
 }
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
     ZEvent e; u32 p = A(0); do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e));
+    if (e.type == 0x401) z_keep_click(e.btn);
     e.y = e.y * z_gh / Z_VH;
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
         if (e.type == 0x300 || e.type == 0x301) { M8(p + 12) = e.type == 0x300; M32(p + 16) = e.sc; }
@@ -47,7 +48,7 @@ void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
 typedef struct { u32 alloc, buf, len; u32 vol; } GChunk;      /* wie Mix_Chunk */
 #define NCH 16
 static struct { const s16 *p; u32 n, pos; int loops; } ch[NCH];
-typedef struct { OggVorbis_File vf; FILE *f; u8 *mem; size_t len, pos; s16 pcm[4096]; int n, i, chn; u32 rate, frac; int eof, a[2], b[2]; } Mus;
+typedef struct { OggVorbis_File vf; u8 *mem; size_t len, pos; s16 pcm[4096]; int n, i, chn; u32 rate, frac; int eof, a[2], b[2]; } Mus;
 #define NM 8
 static Mus *mus[NM]; static Mus *cur; static int cloops;
 static size_t mr(void *d, size_t s, size_t n, void *h) { Mus *m = h; size_t l = s * n; if (l > m->len - m->pos) l = m->len - m->pos; memcpy(d, m->mem + m->pos, l); m->pos += l; return s ? l / s : 0; }
@@ -70,15 +71,14 @@ void imp_Mix_PlayChannelTimed(void) {
 }
 void imp_Mix_HaltChannel(void) { s32 c = (s32)A(0); plat_audio_lock(); for (int k = 0; k < NCH; k++) if (c < 0 || c == k) ch[k].p = 0; plat_audio_unlock(); RET(0); }
 void imp_Mix_LoadMUS(void) {
-    char p[700]; const char *n = STR(A(0)); FILE *f = fopen(z_path(n, p, sizeof p, 0), "rb"); int k;
+    const char *n = STR(A(0)); int k; size_t len = 0; u8 *mem = zcfg.skipintro && strstr(n, "e_intro.") ? 0 : z_slurp(n, &len);
 #ifdef Z_TRACE_FILES
-    fprintf(stderr, "fopen %s mus -> %s\n", n, f ? "ok" : "FEHLT");
+    fprintf(stderr, "fopen %s mus -> %s\n", n, mem ? "ok" : "FEHLT");
 #endif
     for (k = 1; k < NM && mus[k]; k++);
-    if (!f || k == NM) { if (f) fclose(f); RET(0); return; }
-    Mus *m = calloc(1, sizeof *m); fseek(f, 0, SEEK_END); m->len = ftell(f); rewind(f); m->mem = malloc(m->len);
-    if (!m->mem || fread(m->mem, 1, m->len, f) != m->len) { fclose(f); free(m->mem); free(m); RET(0); return; }
-    fclose(f); ov_callbacks cb = {mr, ms, 0, mt};
+    if (!mem || k == NM) { free(mem); RET(0); return; }
+    Mus *m = calloc(1, sizeof *m); if (!m) { free(mem); RET(0); return; } m->mem = mem; m->len = len;
+    ov_callbacks cb = {mr, ms, 0, mt};
     if (ov_open_callbacks(m, &m->vf, 0, 0, cb)) { z_log("Musik defekt: %s", n); free(m->mem); free(m); RET(0); return; }
     vorbis_info *vi = ov_info(&m->vf, -1); m->chn = vi->channels; m->rate = vi->rate; mus[k] = m; RET(0x2000 + k);
 }
@@ -100,11 +100,12 @@ static int mus_frame(Mus *m, int *l, int *r) {     /* linear auf 44100 Hz */
     m->frac += m->rate; return 1;
 }
 void z_mix(s16 *o, int fr) {
+    int mv = zcfg.mus * 256 / 10, sv = zcfg.sfx * 256 / 10; if (z_paused) { if (MF(IMG + 0x9ccf4) < 13) { memset(o, 0, fr * 4); return; } }      /* Video: Ton mit anhalten */
     for (int i = 0; i < fr; i++) {
-        int l = 0, r = 0; if (cur && !mus_frame(cur, &l, &r)) cur = 0;
-        for (int k = 0; k < NCH; k++) if (ch[k].p) {
+        int l = 0, r = 0; if (cur && !mus_frame(cur, &l, &r)) cur = 0; l = l * mv >> 8; r = r * mv >> 8;
+        if (!z_paused) for (int k = 0; k < NCH; k++) if (ch[k].p) {
             u32 q = ch[k].pos >> 1; int s = ch[k].p[q]; if (ch[k].pos & 1) s = (s + (q + 1 < ch[k].n ? ch[k].p[q + 1] : s)) / 2;
-            l += s; r += s; if (++ch[k].pos >= ch[k].n * 2) { ch[k].pos = 0; if (ch[k].loops == 0) ch[k].p = 0; else if (ch[k].loops > 0) ch[k].loops--; } }
+            s = s * sv >> 8; l += s; r += s; if (++ch[k].pos >= ch[k].n * 2) { ch[k].pos = 0; if (ch[k].loops == 0) ch[k].p = 0; else if (ch[k].loops > 0) ch[k].loops--; } }
         o[2 * i] = l > 32767 ? 32767 : l < -32768 ? -32768 : l; o[2 * i + 1] = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
     }
 }

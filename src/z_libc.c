@@ -2,6 +2,11 @@
 #include "z_host.h"
 #include <stdlib.h>
 #include <time.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <ctype.h>
+#include "z_port.h"
 /* ---- printf mit Argumenten vom Spielstapel */
 int z_vformat(char *o, size_t cap, const char *f, u32 va) {
     size_t n = 0; char t[400], s[32];
@@ -44,30 +49,77 @@ void imp_printf(void) { char b[1000]; int n = z_vformat(b, sizeof b, STR(A(0)), 
 void imp_fprintf(void);
 /* ---- Dateien: Spiel bekommt kleine Nummern statt FILE* */
 #define NF 64
-static FILE *ft[NF];
-static u32 iob;
-static FILE *fh(u32 h) { return h > 0x1000 && h < 0x1000 + NF ? ft[h - 0x1000] : 0; }
-void imp___iob_func(void) { if (!iob) { iob = G(z_malloc(96)); memset(PTR(iob), 0, 96); } RET(iob); }
-void imp_fprintf(void) { char b[4000]; int n = z_vformat(b, sizeof b, STR(A(1)), cpu.esp + 12); FILE *f = fh(A(0)); if (f) fputs(b, f); else z_log("spiel: %s", b); RET(n); }
-void imp_fopen(void) {
-    char p[700]; const char *n = STR(A(0)), *m = STR(A(1)); int w = strpbrk(m, "wa+") != 0; FILE *f = 0; int k;
-    char md[8]; snprintf(md, sizeof md, "%s%s", m, strchr(m, 'b') ? "" : "b");
-    for (k = 1; k < NF && ft[k]; k++);
-    if (k < NF && *n) f = fopen(z_path(n, p, sizeof p, w), md);
-#ifdef Z_TRACE_FILES
-    fprintf(stderr, "fopen %s %s -> %s\n", n, m, f ? "ok" : "FEHLT");
-#endif
-    if (!f) { RET(0); return; }
-    ft[k] = f; RET(0x1000 + k);
+/* Lesen: ganze Datei auf einmal in den Speicher (newlib liest sonst in 1-KB-Haeppchen, das dauert auf der Vita Sekunden).
+ * Das Spiel probiert ausserdem jede Datei in mehreren Ordnern: Verzeichnisse einmal auflisten statt hunderte Fehlversuche. */
+typedef struct { FILE *f; u8 *m; size_t n, p; int used; } ZFile;
+static ZFile ft[NF];
+static u32 io_t, io_n, io_miss, io_kb;
+const char *z_io_stat(void) { static char b[120]; snprintf(b, sizeof b, "%u Dateien, %u KB in %u ms, %u Fehlversuche gespart", (unsigned)io_n, (unsigned)io_kb, (unsigned)io_t, (unsigned)io_miss); io_t = io_n = io_miss = io_kb = 0; return b; }
+typedef struct { char path[160]; int state, n, cap; u32 *h; } Dir;      /* state: 1 aufgelistet, 2 gibt es nicht, 3 unbekannt */
+static Dir dirs[64]; static int nd;
+static u32 nh(const char *s, size_t l) { u32 h = 2166136261u; while (l--) h = (h ^ (u8)tolower((u8)*s++)) * 16777619u; return h; }
+static void dadd(Dir *d, u32 h) { if (d->n == d->cap) { d->cap = d->cap ? d->cap * 2 : 256; d->h = realloc(d->h, d->cap * 4); } d->h[d->n++] = h; }
+static int dhas(const Dir *d, u32 h) { for (int k = 0; k < d->n; k++) if (d->h[k] == h) return 1; return 0; }
+static Dir *dir(const char *p, size_t l) {       /* Ordner ohne / am Ende */
+    for (int k = 0; k < nd; k++) if (strlen(dirs[k].path) == l && !strncasecmp(dirs[k].path, p, l)) return &dirs[k];
+    if (nd == 64 || l >= sizeof dirs[0].path || !l) return 0;
+    Dir *d = &dirs[nd++]; memcpy(d->path, p, l); d->path[l] = 0; d->state = 3;
+    DIR *q = opendir(d->path); struct dirent *e;
+    if (q) { while ((e = readdir(q))) dadd(d, nh(e->d_name, strlen(e->d_name))); closedir(q); if (d->n) d->state = 1; return d; }
+    size_t s = l; while (s && p[s - 1] != '/') s--;      /* fehlt der Ordner wirklich? */
+    if (l + 1 > strlen(z_base) && s) { Dir *u = dir(p, s - 1); if (u && (u->state == 2 || (u->state == 1 && !dhas(u, nh(p + s, l - s))))) d->state = 2; }
+    return d;
 }
-void imp_fclose(void) { u32 h = A(0); FILE *f = fh(h); if (f) { fclose(f); ft[h - 0x1000] = 0; } RET(f ? 0 : -1); }
-void imp_fread(void) { FILE *f = fh(A(3)); RET(f ? fread(PTR(A(0)), A(1), A(2), f) : 0); }
-void imp_fwrite(void) { FILE *f = fh(A(3)); RET(f ? fwrite(PTR(A(0)), A(1), A(2), f) : A(2)); }
-void imp_fseek(void) { FILE *f = fh(A(0)); RET(f ? fseek(f, (s32)A(1), (int)A(2)) : -1); }
-void imp_ftell(void) { FILE *f = fh(A(0)); RET(f ? ftell(f) : -1); }
-void imp_rewind(void) { FILE *f = fh(A(0)); if (f) rewind(f); RET(0); }
-void imp_fgets(void) { FILE *f = fh(A(2)); u32 b = A(0); if (!f || !fgets(PTR(b), (int)A(1), f)) { RET(0); return; } char *s = PTR(b); size_t n = strlen(s); if (n > 1 && s[n - 2] == '\r') { s[n - 2] = '\n'; s[n - 1] = 0; } RET(b); }
-/* ---- Speicher, Zeichenketten */
+static int missing(const char *full, int add) {
+    size_t l = strlen(full), s = l; while (s && full[s - 1] != '/') s--;
+    Dir *d = s ? dir(full, s - 1) : 0; if (!d) return 0; u32 h = nh(full + s, l - s);
+    if (add) { if (d->state == 1 && !dhas(d, h)) dadd(d, h); return 0; }
+    return d->state == 2 || (d->state == 1 && !dhas(d, h));
+}
+u8 *z_slurp(const char *g, size_t *len) {
+    char p[700]; u32 t = plat_real_ms(); z_path(g, p, sizeof p, 0);
+    if (missing(p, 0)) { io_miss++; return 0; }
+    int fd = open(p, O_RDONLY); if (fd < 0) return 0;
+    long n = lseek(fd, 0, SEEK_END); u8 *m = n >= 0 ? malloc(n + 1) : 0; if (!m) { close(fd); if (n > 0) z_log("Kein Speicher fuer %s (%ld)", g, n); return 0; }
+    lseek(fd, 0, SEEK_SET); long k = 0, r; while (k < n && (r = read(fd, m + k, n - k)) > 0) k += r;
+    close(fd); io_n++; io_kb += k >> 10; io_t += plat_real_ms() - t; *len = k; return m;
+}
+static u32 iob;
+static ZFile *fh(u32 h) { return h > 0x1000 && h < 0x1000 + NF && ft[h - 0x1000].used ? &ft[h - 0x1000] : 0; }
+void imp___iob_func(void) { if (!iob) { iob = G(z_malloc(96)); memset(PTR(iob), 0, 96); } RET(iob); }
+void imp_fprintf(void) { char b[4000]; int n = z_vformat(b, sizeof b, STR(A(1)), cpu.esp + 12); ZFile *f = fh(A(0)); if (f && f->f) fputs(b, f->f); else z_log("spiel: %s", b); RET(n); }
+void imp_fopen(void) {
+    char p[700]; const char *n = STR(A(0)), *m = STR(A(1)); int w = strpbrk(m, "wa+") != 0, k, ok = 0; ZFile z; memset(&z, 0, sizeof z);
+    for (k = 1; k < NF && ft[k].used; k++);
+    if (k < NF && *n) {
+        if (!w) { if (!(zcfg.skipintro && strstr(n, "e_intro."))) z.m = z_slurp(n, &z.n); ok = z.m != 0; }
+        else { char md[8]; snprintf(md, sizeof md, "%s%s", m, strchr(m, 'b') ? "" : "b"); z.f = fopen(z_path(n, p, sizeof p, 1), md); ok = z.f != 0; if (ok) missing(p, 1); }
+    }
+#ifdef Z_TRACE_FILES
+    fprintf(stderr, "fopen %s %s -> %s\n", n, m, ok ? "ok" : "FEHLT");
+#endif
+    if (!ok) { RET(0); return; }
+    z.used = 1; ft[k] = z; RET(0x1000 + k);
+}
+void imp_fclose(void) { ZFile *f = fh(A(0)); if (f) { if (f->f) fclose(f->f); free(f->m); memset(f, 0, sizeof *f); } RET(f ? 0 : -1); }
+void imp_fread(void) {
+    ZFile *f = fh(A(3)); u32 s = A(1), n = A(2); if (!f || !s || !n) { RET(0); return; }
+    if (f->f) { RET(fread(PTR(A(0)), s, n, f->f)); return; }
+    size_t l = f->n > f->p ? f->n - f->p : 0; if ((u64)s * n < l) l = (size_t)s * n; memcpy(PTR(A(0)), f->m + f->p, l); f->p += l; RET(l / s);
+}
+void imp_fwrite(void) { ZFile *f = fh(A(3)); RET(f ? (f->f ? fwrite(PTR(A(0)), A(1), A(2), f->f) : 0) : A(2)); }
+void imp_fseek(void) {
+    ZFile *f = fh(A(0)); if (!f) { RET(-1); return; } if (f->f) { RET(fseek(f->f, (s32)A(1), (int)A(2))); return; }
+    s64 q = (s32)A(1) + (A(2) == 1 ? (s64)f->p : A(2) == 2 ? (s64)f->n : 0); if (q < 0) { RET(-1); return; } f->p = (size_t)q; RET(0);
+}
+void imp_ftell(void) { ZFile *f = fh(A(0)); RET(f ? (f->f ? ftell(f->f) : (long)f->p) : -1); }
+void imp_rewind(void) { ZFile *f = fh(A(0)); if (f) { if (f->f) rewind(f->f); f->p = 0; } RET(0); }
+void imp_fgets(void) {
+    ZFile *f = fh(A(2)); u32 b = A(0); int c = (int)A(1); char *s = PTR(b); if (!f || c < 2) { RET(0); return; }
+    if (f->f) { if (!fgets(s, c, f->f)) { RET(0); return; } }
+    else { if (f->p >= f->n) { RET(0); return; } int k = 0; while (k < c - 1 && f->p < f->n) { s[k++] = f->m[f->p++]; if (s[k - 1] == '\n') break; } s[k] = 0; }
+    size_t n = strlen(s); if (n > 1 && s[n - 2] == '\r') { s[n - 2] = '\n'; s[n - 1] = 0; } RET(b);
+}
 void imp_malloc(void) { RET(G(z_malloc(A(0)))); }
 void imp_op_new(void) { RET(G(z_malloc(A(0)))); }
 void imp_free(void) { z_free(PTR(A(0))); RET(0); }

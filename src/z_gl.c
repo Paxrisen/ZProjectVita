@@ -43,12 +43,13 @@ static void run(const Cmd *c) {
     case C_DRAW: glVertexPointer(2, 0x1406, 0, rp + 2 * c->i[1]); glTexCoordPointer(2, 0x1406, 0, rt + 2 * c->i[1]); glDrawArrays(c->i[0], 0, c->i[2]); break;
     }
 }
+static int direct;      /* 1: eigene Einblendung, gehoert nicht zum Bild des Spiels -> nicht aufzeichnen */
 static void cmd(int op, const float *f, int nf, int a, int b, int c, int d) {
     Cmd k; memset(&k, 0, sizeof k); k.op = op; for (int j = 0; j < nf; j++) k.f[j] = f[j]; k.i[0] = a; k.i[1] = b; k.i[2] = c; k.i[3] = d;
     if (op == C_COL) memcpy(st.c, f, 16); else if (op == C_BLF) { st.bs = a; st.bd = b; } else if (op == C_SCI) memcpy(st.s, k.i, 16);
     else if (op == C_EN || op == C_DIS) { int on = op == C_EN; if (a == 0xde1) st.tex = on; else if (a == 0xc11) st.sci = on; else if (a == 0xbe2) st.bl = on; }
     else if (op == C_TEX) st.t = a;
-    run(&k); if (ncl < NCMD) cl[ncl++] = k; else rec_ok = 0;
+    run(&k); if (direct) return; if (ncl < NCMD) cl[ncl++] = k; else rec_ok = 0;
 }
 static void track(u32 c, int on) { if (c == 0xde1) en_tex = on; else if (c == 0xc11) en_sc = on; }
 /* vitaGL prueft Texturnummern nicht. Das Spiel bindet aber z. B. im ersten Bild (0x429040) eine noch nicht gesetzte Nummer:
@@ -117,13 +118,13 @@ static void slot_write(Slot s, const u32 *px) {
 static float bp[NBV * 2], bt[NBV * 2]; static int nbv; static u32 btex;
 static void draw_own(int mode, const float *p, const float *t, int n) {
     zst.real++;
-    if (nrv + n > NRV) { rec_ok = 0; glVertexPointer(2, 0x1406, 0, p); glTexCoordPointer(2, 0x1406, 0, t); glDrawArrays(mode, 0, n); return; }
+    if (direct || nrv + n > NRV) { if (!direct) rec_ok = 0; glVertexPointer(2, 0x1406, 0, p); glTexCoordPointer(2, 0x1406, 0, t); glDrawArrays(mode, 0, n); return; }
     memcpy(rp + 2 * nrv, p, n * 8); memcpy(rt + 2 * nrv, t, n * 8); cmd(C_DRAW, 0, 0, mode, nrv, n, 0); nrv += n;
 }
 static void flush(void) { if (nbv) { rbind(btex); draw_own(4, bp, bt, nbv); nbv = 0; } }
 static int ended;
 void z_gl_frame(void) { flush(); frameno++; ended = 1; }
-static void begin(void) { if (ended) { ended = 0; ncl = nrv = 0; rec_ok = 1; s0 = st; } }      /* erster Befehl eines neuen Bildes */
+static void begin(void) { if (ended && !direct) { ended = 0; ncl = nrv = 0; rec_ok = 1; s0 = st; } }      /* erster Befehl eines neuen Bildes */
 int z_gl_replay(void) {
     if (!ended || !rec_ok || !ncl) return 0;
     glColor4f(s0.c[0], s0.c[1], s0.c[2], s0.c[3]); if (s0.tex) glEnable(0xde1); else glDisable(0xde1); if (s0.sci) glEnable(0xc11); else glDisable(0xc11);
@@ -262,3 +263,8 @@ void z_ui_draw(int id, float sx, float sy, float sw, float sh, float x, float y,
     float P_[12] = {x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h}, T_[12] = {u0, v0, u1, v0, u0, v1, u1, v0, u1, v1, u0, v1};
     memcpy(bp + 2 * nbv, P_, 48); memcpy(bt + 2 * nbv, T_, 48); nbv += 6;
 }
+void z_ui_color(float r, float g, float b, float a) { float f[4] = {r, g, b, a}; flush(); cmd(C_COL, f, 4, 0, 0, 0, 0); }
+static int obl, obs, obd;
+void z_ovl_begin(void) { flush(); direct = 1; obl = st.bl; obs = st.bs; obd = st.bd; z_ui_begin(); cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); }
+void z_ovl_end(void) { z_ui_end(); cmd(C_BLF, 0, 0, obs, obd, 0, 0); if (!obl) cmd(C_DIS, 0, 0, 0xbe2, 0, 0, 0); direct = 0; }
+void z_ui_blend(int on) { static int s, d; flush(); if (on) { s = st.bs; d = st.bd; cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); } else cmd(C_BLF, 0, 0, s, d, 0, 0); }

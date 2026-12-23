@@ -1,5 +1,5 @@
 /* Kern: Abbild laden, Speicher, indirekte Aufrufe, Start */
-#include "z_host.h"
+#include "z_port.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #ifndef __vita__
@@ -110,6 +110,7 @@ void z_trap(u32 va, const char *why) {
 }
 /* ---- Start: globale Konstruktoren (_initterm-Tabelle 0x474264..0x474284), dann WinMain (0x46daa0) */
 void z_run(void) {
+    z_port_init();
     u32 ss = 1 << 20; u8 *st = z_malloc(ss), *teb = z_malloc(0x1000); memset(st, 0, ss); memset(teb, 0, 0x1000);
     memset(&cpu, 0, sizeof cpu); cpu.fs = G(teb); M32(cpu.fs) = 0xffffffff; cpu.esp = (G(st) + ss - 256) & ~63u;
     for (u32 a = 0x74264; a < 0x74284; a += 4) { u32 f = M32(IMG + a); if (f) z_guest_call(f, 0, 0); }

@@ -1,7 +1,7 @@
 /* Testlauf ohne Bildschirm: Mesa-Software, simulierte Uhr, Eingaben per Z_SCRIPT, Bilder als PPM.
  * Z_SCRIPT="bild:aktion;..."  aktion: c,x,y (Klick) r,x,y (Rechtsklick) m,x,y (Maus) k,code (Taste) s,datei (Bild) q (Ende); x,y in 960x544 */
 #define _GNU_SOURCE
-#include "z_host.h"
+#include "z_port.h"
 #include <stdlib.h>
 #include <signal.h>
 #include <sys/time.h>
@@ -33,13 +33,17 @@ static void shot(const char *n) {
     fclose(f);
 }
 static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
-void plat_swap(void) {
-    if (lx >= 0) z_draw_cursor(lx, ly);
+static ZPad pad; static int padoff;
+void plat_pad(ZPad *p) { *p = pad; }
+u32 plat_real_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+void plat_swap(void) { z_overlay(); if (lx >= 0) z_draw_cursor(lx, ly); plat_present(); z_paused = 0; }
+void plat_present(void) {
     { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real);  }
     if (getenv("Z_PROF") && atoi(getenv("Z_PROF")) == frame) prof_start();
 #ifdef Z_TRACE_SEQ
     { extern int z_seq, z_bt; z_bt = getenv("Z_BT") && atoi(getenv("Z_BT")) == frame + 1; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
 #endif
+    if (padoff && frame >= padoff) { memset(&pad, 0, sizeof pad); padoff = 0; }
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
     for (int k = 0; k < (nl > 64 ? 64 : nl); k++) if (later[k].at == frame) push(later[k].t, later[k].x, later[k].y, later[k].b, later[k].sc);
     for (char *p = scr; p && *p;) { int f, x = 0, y = 0, n = 0; char a; char nm[200] = "";
@@ -47,7 +51,11 @@ void plat_swap(void) {
         if (f == frame) {
             if (a == 's') { sscanf(p + n, ",%199[^;]", nm); shot(nm); }
             else if (a == 'p') { sscanf(p + n, ",%199[^;]", nm); char b[220]; snprintf(b, sizeof b, "%s.1", nm); shot(b); int r = z_gl_replay(); if (lx >= 0) z_draw_cursor(lx, ly); shot(nm); fprintf(stderr, "replay %d\n", r); }
+            else if (a == 'g') { unsigned ad; char *z = p + n; fprintf(stderr, "g%d:", frame); while (sscanf(z, ",%x", &ad) == 1) { fprintf(stderr, " %x=%d", ad, *(s16 *)P(IMG + ad - 0x400000)); z = strchr(z + 1, ','); if (!z || (strchr(p, ';') && z > strchr(p, ';'))) break; } fprintf(stderr, "\n"); }   /* Werte anzeigen */
+            else if (a == 'f') { unsigned ad; sscanf(p + n, ",%x", &ad); CPU sv = cpu; cpu.ecx = 0; z_guest_call(IMG + ad - 0x400000, 0, 0); cpu = sv; }   /* Spielfunktion rufen: 4228f0 = Sieg, 422850 = Niederlage */
             else if (a == 'w') { unsigned ad, v; sscanf(p + n, ",%x,%x", &ad, &v); M32(IMG + ad - 0x400000) = v; }   /* Speicher setzen */
+            else if (a == 'b') { int d = 2; sscanf(p + n, ",%x,%d", &pad.b, &d); padoff = frame + d; }      /* Vita-Tasten (Maske) fuer d Bilder */
+            else if (a == 't') { sscanf(p + n, ",%d,%d", &x, &y); pad.touch = 1; pad.tx = x * 2; pad.ty = y * 2; padoff = frame + 2; }
             else if (a == 'u') z_want_ui = 1;
             else if (a == 'z') { sscanf(p + n, ",%d", &x); z_zoom_step(x); }
             else if (a == 'v') { fprintf(stderr, "v%d:", frame); for (u32 q = 0x222cb0; q < 0x222d20; q += 2) fprintf(stderr, " %d", *(s16 *)P(IMG + q)); fprintf(stderr, "\n"); }
@@ -68,12 +76,14 @@ void plat_swap(void) {
         int x = RN(960), y = 40 + RN(500), b = RN(8) ? 1 : 3; push(0x400, x, y, 0, 0); push(0x401, x, y, b, 0);
         if (RN(4) == 0) { x = RN(960); y = RN(544); push(0x400, x, y, 1, 0); } push(0x402, x, y, b, 0);
         if (RN(3) == 0) push(0x400, RN(2) ? 0 : 959, RN(2) ? 0 : 543, 0, 0);
+        if (RN(40) == 0) { pad.b = 1u << RN(12); if (RN(5) == 0) pad.b |= 0xc0; padoff = frame + 1 + RN(3); }
         if (RN(300) == 0) { push(0x300, 0, 0, 0, 41); push(0x301, 0, 0, 0, 41); }
     }
     static s16 au[2 * 2594]; static FILE *af; z_mix(au, 2594); if (!af && getenv("Z_AUDIO")) af = fopen(getenv("Z_AUDIO"), "wb"); if (af) fwrite(au, 4, 2594, af);
 }
-int plat_poll(ZEvent *e) { if (qh == qt) return 0; *e = q[qh++ & 255]; if (e->type >= 0x400) { lx = e->x; ly = e->y; } return 1; }
+int plat_poll(ZEvent *e) { static int lf = -1; if (lf != frame) { lf = frame; z_input(&pad, 1 / 17.f); } if (qh == qt) { if (!z_ev_pop(e)) return 0; lx = z_cx; ly = z_cy; return 1; } *e = q[qh++ & 255]; if (e->type >= 0x400) { lx = e->x; ly = e->y; } return 1; }
 u32 plat_ticks(void) { return clk += 4; }
 u32 plat_lcid(void) { return getenv("Z_LCID") ? strtoul(getenv("Z_LCID"), 0, 0) : 0x407; }
 void plat_audio_start(void) {} void plat_audio_lock(void) {} void plat_audio_unlock(void) {}
-int main(void) { plat_init(); if (!z_load_image(getenv("Z_EXE") ? getenv("Z_EXE") : "Z.exe")) return 1; z_run(); plat_exit(0); }
+int main(void) { plat_init(); if (getenv("Z_PROF0")) prof_start();   /* Z_PROF0: ab Programmstart */
+    if (!z_load_image(getenv("Z_EXE") ? getenv("Z_EXE") : "Z.exe")) return 1; z_run(); plat_exit(0); }

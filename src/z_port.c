@@ -1,18 +1,33 @@
-/* Eigene Zusaetze zum Spiel: Zoom im Level, Umschalten der Oberflaeche, Einstellungen.
+/* Eigene Zusaetze zum Spiel: Zoom im Level, Umschalten der Oberflaeche, Einstellungen, Einheit bleibt ausgewaehlt.
  * Das Spiel rechnet mit einer "Szenenbreite" = min(Fensterbreite, 1500) (double bei 0x475dd0, nur von 0x46bc20 benutzt).
  * Sichtbar sind Szenenbreite * 2/3 Grafikpunkte. 1440 -> 960 Punkte = pixelgenau auf der Vita. */
-#include "z_host.h"
+#include "z_port.h"
 #define W16(a) (*(s16 *)P(IMG + (a)))
 static const float step[] = {1, 1.25f, 1.5f, 2};
 #define NS 4
-int z_zoom_i = 0, z_want_zoom, z_want_ui;
-static int inlevel, loaded;
+int z_zoom_i = 0, z_want_zoom, z_want_ui, z_want_menu, z_in_main, z_paused;
+static int inlevel, loaded, mainseen;
+/* ---- Einstellungen: z-vita.cfg, eine Zeile je Wert */
+ZCfg zcfg;
+static const u8 defkey[8] = {AC_LEFT, AC_RIGHT, AC_ZOOMOUT, AC_ZOOMIN, AC_LEFT, AC_RIGHT, AC_UI, AC_PAUSE};
+void z_cfg_default(int keys, int rest) {
+    if (keys) for (int k = 0; k < 8; k++) zcfg.key[k] = defkey[k];
+    if (rest) { zcfg.keep = zcfg.skipintro = zcfg.rstick = zcfg.dpad = zcfg.swap = zcfg.lang = 0; zcfg.cspeed = 100; zcfg.mus = zcfg.sfx = 10; }
+}
+static const struct { const char *n; int *v, lo, hi; } opt[] = {
+    {"zoom", &z_zoom_i, 0, NS - 1}, {"original", &z_ui_on, 0, 1}, {"keep", &zcfg.keep, 0, 1}, {"skipintro", &zcfg.skipintro, 0, 1}, {"cspeed", &zcfg.cspeed, 40, 200},
+    {"rstick", &zcfg.rstick, 0, 2}, {"dpad", &zcfg.dpad, 0, 2}, {"swap", &zcfg.swap, 0, 1}, {"music", &zcfg.mus, 0, 10}, {"sound", &zcfg.sfx, 0, 10}, {"lang", &zcfg.lang, 0, 2},
+    {"cross", &zcfg.key[0], 0, NAC - 1}, {"circle", &zcfg.key[1], 0, NAC - 1}, {"square", &zcfg.key[2], 0, NAC - 1}, {"triangle", &zcfg.key[3], 0, NAC - 1},
+    {"l", &zcfg.key[4], 0, NAC - 1}, {"r", &zcfg.key[5], 0, NAC - 1}, {"select", &zcfg.key[6], 0, NAC - 1}, {"start", &zcfg.key[7], 0, NAC - 1}};
+#define NOPT (int)(sizeof opt / sizeof *opt)
 static void cfg(int save) {
     char p[300]; snprintf(p, sizeof p, "%sz-vita.cfg", z_base); FILE *f = fopen(p, save ? "w" : "r"); if (!f) return;
-    if (save) fprintf(f, "zoom=%d\noriginal=%d\n", z_zoom_i, z_ui_on);
-    else { char l[80]; int v; while (fgets(l, sizeof l, f)) { if (sscanf(l, "zoom=%d", &v) == 1 && v >= 0 && v < NS) z_zoom_i = v; if (sscanf(l, "original=%d", &v) == 1) z_ui_on = v != 0; } }
+    if (save) for (int k = 0; k < NOPT; k++) fprintf(f, "%s=%d\n", opt[k].n, *opt[k].v);
+    else { char l[80], n[32]; int v; while (fgets(l, sizeof l, f)) if (sscanf(l, "%31[^=]=%d", n, &v) == 2) for (int k = 0; k < NOPT; k++) if (!strcmp(n, opt[k].n) && v >= opt[k].lo && v <= opt[k].hi) *opt[k].v = v; }
     fclose(f);
 }
+void z_cfg_save(void) { cfg(1); }
+void z_port_init(void) { if (loaded) return; loaded = 1; z_cfg_default(1, 1); cfg(0); }
 static void apply(int mid) {
     int ow = W16(0x98c24), oh = W16(0x98c20), ui = z_ui_ready(); double w = 1500;
     if (inlevel) {      /* Punkte sollen quadratisch sein: Hoehe/Breite des Ausschnitts wie die Flaeche auf dem Bildschirm */
@@ -33,11 +48,34 @@ void z_zoom_step(int d) {
 }
 /* nach jedem Bild: Level laeuft, wenn das Spiel die Kachelkarte zeichnet */
 void z_port_frame(void) {
-    if (!loaded) { loaded = 1; cfg(0); }
-    int now = zst.elx > 300, was = inlevel, r0 = z_ui_ready(); inlevel = now;
+    int now = zst.elx > 300, was = inlevel, r0 = z_ui_ready(), z0 = z_zoom_i; inlevel = now; z_in_main = mainseen; mainseen = 0;
+    if (z_want_menu) { z_want_menu = 0; z_menu_run(now); }
     if (z_want_ui) { z_want_ui = 0; if (now) { z_ui_on ^= 1; cfg(1); z_log("Oberflaeche: %s", z_ui_on ? "Original" : "Modern"); } }
-    z_ui_frame(now);
-    if (now != was) apply(0); else if (now && z_ui_ready() != r0) apply(1);
+    z_ui_frame(now); z_medal_frame(now);
+    if (now != was) apply(0); else if (now && (z_ui_ready() != r0 || z_zoom_i != z0)) apply(1);
     if (z_want_zoom) { z_zoom_step(z_want_zoom); z_want_zoom = 0; }
     memset(&zst, 0, sizeof zst);
+}
+/* ---- Haken ins Spiel */
+void f_427310(void) { mainseen = 1; o_427310(); }      /* Hauptmenue zeichnen */
+/* Befehl erteilt (bewegen, angreifen, einsteigen ...): fuenf Spielfunktionen, die danach immer die Einheit abwaehlen
+ * (Kopien von 0x4396a0). Auf Wunsch stellen wir die Auswahl gleich wieder her. */
+static int order;
+static void ordered(void (*fn)(void)) {
+    int id = W16(0x222d1a), a = W16(0x233914), c = M8(IMG + 0x222dd4); u32 u = IMG + 0x1e3008 + id * 0xC0, sq = IMG + 0x20ec09 + 72 * M8(u + 0x5f), bit = M8(sq) & 2;
+    order++; fn(); order--; if (order || !id || W16(0x222d1a)) return;
+    z_medal_order();
+    if ((zcfg.keep || z_keep_held) && (M8(u + 0x31) & 4)) { W16(0x222d1a) = id; W16(0x233914) = a; M8(IMG + 0x222dd4) = c; if ((s8)M8(u + 0x5e) <= 0) M8(sq) |= bit; }
+}
+void f_4416b0(void) { ordered(o_4416b0); }
+void f_441940(void) { ordered(o_441940); }
+void f_441bf0(void) { ordered(o_441bf0); }
+void f_441d80(void) { ordered(o_441d80); }
+void f_441f50(void) { ordered(o_441f50); }
+/* dann waehlt die rechte Maustaste ab */
+void z_keep_click(int btn) { if (btn == 3 && zcfg.keep && inlevel && W16(0x222d1a)) { CPU s = cpu; z_guest_call(IMG + 0x396a0, 0, 0); cpu = s; } }
+/* Levelende. [0x622ddc] = Verlierer + 1, [0x622dc2] = Spieler, [0x622c7a] = Level (wird bei Sieg erhoeht) */
+void f_437170(void) {
+    int flag = M8(IMG + 0x18592a), lost = (s8)M8(IMG + 0x222ddc) == (s8)M8(IMG + 0x222dc2) + 1, lv = W16(0x222c7a);
+    o_437170(); if (flag && !M8(IMG + 0x222dc4)) z_medal_end(!lost, lv);
 }
