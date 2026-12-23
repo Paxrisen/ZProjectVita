@@ -97,8 +97,13 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   Intro überspringen, Auswahl behalten, schnelleres Laden. Linux: alle Menüseiten, Sieg und Niederlage (künstlich ausgelöst), 4 Zufallsläufe je 5000 Bilder.
 - Hauptmenü von 1996: in den GOG-Dateien liegen nur die goldenen Schriftzüge (`frontend.png`), der Hintergrund fehlt. Deshalb bleibt das heutige Hauptmenü.
 
-- v0.6 (**Vita-Test steht aus**): Videos folgen der Tonausgabe, Klick-Fehler behoben, Vita-Menü mit den Grafiken des Spiels, siebter Knopf im Hauptmenü,
+- v0.6 auf der Vita: Bild und Ton der Videos passen; Klickstelle im Original-Modus weiter falsch (gelöst in v0.7): Videos folgen der Tonausgabe, Klick-Fehler behoben, Vita-Menü mit den Grafiken des Spiels, siebter Knopf im Hauptmenü,
   neue LiveArea (`tools/make_livearea.py`, Vorlage vom Nutzer in `pkg/quelle/`). Log-Zeilen tragen jetzt Zeitstempel.
 
-**Nächster Schritt:** Rückmeldung zu v0.6. Startzeit: laut v0.5-Log 9,1 s bis zum ersten Bild, davon nur 0,5 s Dateien; mit den Zeitstempeln eingrenzen
-(Verdacht: vitaGL/Shader und PNG-Entpacken). Danach Knopf T, 3/4-Spieler-Leiste, Fabriken. Patcher erst, wenn der Nutzer es sagt.
+- v0.7 (**Vita-Test steht aus**): Zeiger wurde im Original-Modus mit dem Spielausschnitt (851x508) mitverkleinert; `z_draw_cursor` setzt jetzt den vollen
+  Bildschirm. Achtung bei Tests: immer Zeiger im Bildschirmfoto mit der Klickstelle vergleichen, nicht nur Spielwerte. OK im Baufenster bei allen Zoomstufen geprüft.
+  Menüschrift: Spieltexturen sind vormultipliziert -> Mischung (1, 1-Deckung). `src/z_png.c` packt PNGs mit zlib aus (34 Bilder bitgleich zum Original, Test: Z_PNGTEST).
+- Bekannt: in der modernen Oberfläche verdeckt die Minikarte bei 2x Zoom fast das halbe Bild (Original-Verhalten; X schließt sie).
+
+**Nächster Schritt:** Rückmeldung zu v0.7 (Startzeit im Log vergleichen: v0.6 erstes Bild nach 9,1 s). Danach Knopf T, 3/4-Spieler-Leiste, höhere Level.
+Patcher erst, wenn der Nutzer es sagt.

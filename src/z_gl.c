@@ -225,6 +225,7 @@ void z_draw_cursor(int cx, int cy) {
     static float buf[2][30];
     if (!vp.a[3]) return;
     glDisable(0xc11); glDisable(0xde1);
+    glViewport(0, 0, plat_w, plat_h);      /* Zeiger gilt fuer den ganzen Bildschirm, nicht nur fuer den Ausschnitt des Spiels (Original-Oberflaeche) */
     glMatrixMode(0x1701); glPushMatrix(); glLoadIdentity(); glOrtho(0, Z_VW, Z_VH, 0, -1, 1);
     glMatrixMode(0x1700); glPushMatrix(); glLoadIdentity();
     for (int pass = 0; pass < 2; pass++) {
@@ -236,6 +237,7 @@ void z_draw_cursor(int cx, int cy) {
     }
     glMatrixMode(0x1701); glPopMatrix(); glMatrixMode(0x1700); glPopMatrix();
     glColor4f(col[0], col[1], col[2], col[3]); if (en_tex) glEnable(0xde1); if (en_sc) glEnable(0xc11);
+    glViewport((int)lroundf(z_tx), (int)lroundf(plat_h - z_ty - z_th), (int)lroundf(z_tw), (int)lroundf(z_th));
 }
 
 /* ---- Eigene Oberflaeche: Bilder in Bildschirmpunkten 960x544 */
@@ -263,11 +265,11 @@ void z_ui_draw(int id, float sx, float sy, float sw, float sh, float x, float y,
     float P_[12] = {x, y, x + w, y, x, y + h, x + w, y, x + w, y + h, x, y + h}, T_[12] = {u0, v0, u1, v0, u0, v1, u1, v0, u1, v1, u0, v1};
     memcpy(bp + 2 * nbv, P_, 48); memcpy(bt + 2 * nbv, T_, 48); nbv += 6;
 }
-void z_ui_color(float r, float g, float b, float a) { float f[4] = {r, g, b, a}; flush(); cmd(C_COL, f, 4, 0, 0, 0, 0); }
+void z_ui_color(float r, float g, float b, float a) { float f[4] = {r * a, g * a, b * a, a}; flush(); cmd(C_COL, f, 4, 0, 0, 0, 0); }
 static int obl, obs, obd;
-void z_ovl_begin(void) { flush(); direct = 1; obl = st.bl; obs = st.bs; obd = st.bd; z_ui_begin(); cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); }
+void z_ovl_begin(void) { flush(); direct = 1; obl = st.bl; obs = st.bs; obd = st.bd; z_ui_begin(); cmd(C_BLF, 0, 0, 1, 0x303, 0, 0); }      /* wie das Spiel: Farben sind schon mit der Deckung malgenommen */
 void z_ovl_end(void) { z_ui_end(); cmd(C_BLF, 0, 0, obs, obd, 0, 0); if (!obl) cmd(C_DIS, 0, 0, 0xbe2, 0, 0, 0); direct = 0; }
-void z_ui_blend(int on) { static int s, d; flush(); if (on) { s = st.bs; d = st.bd; cmd(C_BLF, 0, 0, 0x302, 0x303, 0, 0); } else cmd(C_BLF, 0, 0, s, d, 0, 0); }
+void z_ui_blend(int on) { static int s, d; flush(); if (on) { s = st.bs; d = st.bd; cmd(C_BLF, 0, 0, 1, 0x303, 0, 0); } else cmd(C_BLF, 0, 0, s, d, 0, 0); }
 /* Textur des Spiels (tw x th Punkte) zeichnen, egal ob sie in der Sammeltextur liegt */
 void z_ui_tex(u32 id, int tw, int th, float sx, float sy, float sw, float sh, float x, float y, float w, float h) {
     if (!id || id >= NTEX || !tw || !th || (!slot[id].pg && tst[id] != 2)) return;
