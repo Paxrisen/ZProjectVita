@@ -70,6 +70,9 @@ python3 tools/zdis.py Z.exe 46daa0 60        # Disassembly mit Import- und Textn
 Steuerung: linker Stick/Steuerkreuz Zeiger (L langsam), Kreuz links, Kreis rechts, rechter Stick scrollt, START Pausemenü, Touch direkt.
 Auf der Vita: kompletter GOG-Ordner nach `ux0:data/Z/` (dort liegt auch `Z.exe`).
 
+Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, dann `pc - (Ladeadresse zvita) + 0x81000000` mit
+`arm-vita-eabi-addr2line -f -e build/vita/zvita` (gleicher Bau wie auf der Vita!). Fertige VPKs für den Nutzer nach `C:\Games\Z\_vita\` legen.
+
 ## Vertrieb
 - Privat (Nutzer): fertige VPK mit übersetztem Code. Öffentlich: nur VPK ohne Spielcode + Patcher.
 
@@ -77,8 +80,10 @@ Auf der Vita: kompletter GOG-Ordner nach `ux0:data/Z/` (dort liegt auch `Z.exe`)
 - Werkzeugtest-VPK (vitaGL, Shader) läuft auf der Vita des Nutzers.
 - Etappen 1 und 2 fertig. Unter Linux geprüft: Menüs, Optionen, Sprachwechsel, Video, Level 1, Einheiten steuern, Scrollen, Autospeichern,
   Stresstest zwei Läufe mit je 15.000 Bildern ohne Abbruch.
-- v0.1 gebaut, noch nicht auf der Vita getestet. Nicht geprüft: weitere Level, Sieg/Niederlage, Tempo.
+- v0.1 auf der Vita: Laden klappt, Absturz im ersten Splash-Bild. Ursache: Originalfehler bei 0x429040 (Textur-Index -1, Nummer ungültig),
+  vitaGL ist ohne Fehlerprüfung gebaut. Seit v0.1.1 führt `src/z_gl.c` Buch über Texturen und lässt solche Zeichenbefehle aus.
+- v0.1.1 gebaut, noch nicht auf der Vita getestet. Nicht geprüft: weitere Level, Sieg/Niederlage, Tempo.
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
 - Mehrspieler ist abgeschaltet.
 
-**Nächster Schritt:** Rückmeldung/Log von v0.1 auswerten, dann Etappe 4.
+**Nächster Schritt:** Rückmeldung/Log von v0.1.1 auswerten, dann Etappe 4.
