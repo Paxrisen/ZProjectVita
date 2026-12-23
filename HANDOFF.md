@@ -63,6 +63,7 @@ Dem Spiel wird 1920x1088 gemeldet (es verlangt mindestens 1024 Breite). Das Spie
 python3 tools/recomp_z.py Z.exe gen
 tools/build_linux.sh                         # ZDEF="-DZ_TRACE_FILES" zeigt alle Dateizugriffe
 Z_DATA=spiel/ Z_EXE=spiel/Z.exe Z_SCRIPT="60:c,480,120;300:s,bild.ppm;301:q" build/z_linux
+Z_STATS=20 ... build/z_linux                 # Zeichenbefehle pro Bild; Z_PROF=500 + tools/prof.py: Zeit je Funktion
 tools/monkey.sh spiel 15000 1 2              # Stresstest mit Zufallsklicks
 cmake -S . -B build/vita && cmake --build build/vita -j2    # -> build/vita/Z-Vita_v0.1.vpk (~2 min)
 python3 tools/zdis.py Z.exe 46daa0 60        # Disassembly mit Import- und Textnamen; "xref name" sucht Verwendungen
@@ -82,8 +83,12 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   Stresstest zwei Läufe mit je 15.000 Bildern ohne Abbruch.
 - v0.1 auf der Vita: Laden klappt, Absturz im ersten Splash-Bild. Ursache: Originalfehler bei 0x429040 (Textur-Index -1, Nummer ungültig),
   vitaGL ist ohne Fehlerprüfung gebaut. Seit v0.1.1 führt `src/z_gl.c` Buch über Texturen und lässt solche Zeichenbefehle aus.
-- v0.1.1 gebaut, noch nicht auf der Vita getestet. Nicht geprüft: weitere Level, Sieg/Niederlage, Tempo.
+- v0.1.1 auf der Vita: läuft bis ins Level, aber ~2 Bilder/s im Spiel, Intro-Ton "etwas falsch".
+  Ursache Tempo: ~2700 Zeichenbefehle pro Bild (jede Kachel eigene Textur). Übersetzter Code selbst braucht fast nichts.
+- v0.2: Sammeltextur + Bündelung in `src/z_gl.c` (~32 Zeichenbefehle), Taktgeber ohne aufsummierte Verspätung (`imp_SDL_GetTicks`),
+  Musik linear interpoliert, Log mit Zeiten pro Bild. Bild unter Linux pixelgleich zu vorher. **Auf der Vita noch nicht getestet.**
+- Nicht geprüft: weitere Level, Sieg/Niederlage.
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
 - Mehrspieler ist abgeschaltet.
 
-**Nächster Schritt:** Rückmeldung/Log von v0.1.1 auswerten, dann Etappe 4.
+**Nächster Schritt:** Rückmeldung/Log von v0.2 auswerten, dann Etappe 4.

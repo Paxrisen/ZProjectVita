@@ -72,18 +72,26 @@ static void input(void) {
     } else if (tch) { tch = 0; push(0x402, tx, ty, 1, 0); tstage = 1; }
     else if (tstage) { tstage = 0; if (tx < 60 || ty < 60 || tx > Z_VW - 60 || ty > Z_VH - 60) { cx = Z_VW / 2; cy = Z_VH / 2; push(0x400, cx, cy, 0, 0); } } /* sonst scrollt die Karte weiter */
 }
+static u32 idle;
 int plat_poll(ZEvent *e) {
     static u64 last; u64 n = sceKernelGetProcessTimeWide();
     if (n - last > 8000) { last = n; input(); }
-    if (qh == qt) { sceKernelDelayThread(500); return 0; }
+    if (qh == qt) { u64 a = sceKernelGetProcessTimeWide(); sceKernelDelayThread(500); idle += sceKernelGetProcessTimeWide() - a; return 0; }
     *e = q[qh++ % QN]; return 1;
 }
+static u32 idle;      /* Wartezeit der Hauptschleife in us */
 void plat_swap(void) {
-    static u32 fr, t0, wmax, tl; u32 t = plat_ticks();
+    static u32 fr, t0, wmax, tl; static u64 sw; u64 a = sceKernelGetProcessTimeWide(); u32 t = plat_ticks();
     if (showc) z_draw_cursor((int)cx, (int)cy);
-    vglSwapBuffers(GL_FALSE);
+    vglSwapBuffers(GL_FALSE); sw += sceKernelGetProcessTimeWide() - a;
     u32 g = t - tl; tl = t; if (fr && g > wmax) wmax = g;
-    if (++fr % 512 == 0) { z_log("Bilder %u, Schnitt %.1f/s, laengste Pause %u ms", (unsigned)fr, 512000.0 / (t - t0 ? t - t0 : 1), (unsigned)wmax); t0 = t; wmax = 0; }
+    if (++fr % 256 == 0) {
+        u32 d = t - t0 ? t - t0 : 1;
+        z_log("Bild %u: %.1f/s, laengste Pause %u ms, pro Bild: Rechnen %.1f ms, Bildwechsel %.1f ms, Warten %.1f ms, Zeichenbefehle %u/%u", (unsigned)fr, 256000.0 / d, (unsigned)wmax,
+              (d - idle / 1000.0 - sw / 1000.0) / 256, sw / 256000.0, idle / 256000.0, (unsigned)(zst.el + zst.ar), (unsigned)zst.real);
+        t0 = t; wmax = 0; sw = 0; idle = 0;
+    }
+    memset(&zst, 0, sizeof zst);
 }
 /* ---- Ton */
 static SceUID mtx = -1;

@@ -32,6 +32,8 @@ void plat_gl_init(void); void plat_swap(void);
 int plat_poll(ZEvent *e); u32 plat_ticks(void); u32 plat_lcid(void);
 extern int plat_w, plat_h;           /* echte Bildgroesse */
 extern const char *z_base;           /* Datenordner, mit / am Ende */
+typedef struct { u32 ar, arv, el, elv, up, upb, bind, gen, real; } ZStat; extern ZStat zst;   /* Zaehler pro Bild */
+void z_gl_frame(void);      /* vor dem Bildwechsel */
 void z_draw_cursor(int x, int y);
 /* Mixer */
 void z_mix(s16 *out, int frames);    /* 44100 Hz stereo */

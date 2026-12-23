@@ -16,7 +16,7 @@ void imp_SDL_QuitSubSystem(void) { RET(0); }
 void imp_SDL_Quit(void) { z_log("SDL_Quit"); plat_exit(0); }
 void imp_SDL_CreateWindow(void) { z_log("Fenster: %d x %d", (int)A(3), (int)A(4)); RET(0x100); }
 void imp_SDL_GL_CreateContext(void) { plat_gl_init(); RET(0x101); }
-void imp_SDL_GL_SwapWindow(void) { plat_swap(); RET(0); }
+void imp_SDL_GL_SwapWindow(void) { z_gl_frame(); plat_swap(); RET(0); }
 void imp_SDL_GetNumVideoDisplays(void) { RET(1); }
 void imp_SDL_GetNumDisplayModes(void) { RET(1); }
 void imp_SDL_GetWindowDisplayIndex(void) { RET(0); }
@@ -25,7 +25,14 @@ void imp_SDL_GetDisplayMode(void) { u32 v[5] = {0x16362004u, Z_VW, Z_VH, 60, 0};
 #define ZERO(n) void n(void) { RET(0); }
 ZERO(imp_SDL_SetWindowDisplayMode) ZERO(imp_SDL_SetWindowFullscreen) ZERO(imp_SDL_SetWindowPosition) ZERO(imp_SDL_SetWindowSize)
 ZERO(imp_SDL_SetWindowIcon) ZERO(imp_SDL_RWFromFile) ZERO(imp_SDL_LoadBMP_RW)
-void imp_SDL_GetTicks(void) { RET(plat_ticks()); }
+/* Die Hauptschleife (0x46dc00) misst jeden Takt ab dem letzten; Verspaetungen summieren sich, Videos laufen dem Ton hinterher.
+ * Deshalb faellige Takte auf ihren Sollzeitpunkt legen. Taktrate des Spiels: float bei 0x49ccf4 (Video 12,5; Spiel 17) */
+void imp_SDL_GetTicks(void) {
+    static u32 base; u32 now = plat_ticks(); float fps = MF(IMG + 0x9ccf4); if (!(fps > 1 && fps < 200)) fps = 17;
+    u32 per = (u32)ceilf(1000.0f / fps), late = now - base, cap = fps < 13 ? 1200 : 2 * per;
+    if (late >= per) { if (late > per + cap) base = now; else base += per; now = base; }
+    RET(now);
+}
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
     ZEvent e; u32 p = A(0); if (!plat_poll(&e)) { RET(0); return; }
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
@@ -38,7 +45,7 @@ void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
 typedef struct { u32 alloc, buf, len; u32 vol; } GChunk;      /* wie Mix_Chunk */
 #define NCH 16
 static struct { const s16 *p; u32 n, pos; int loops; } ch[NCH];
-typedef struct { OggVorbis_File vf; FILE *f; u8 *mem; size_t len, pos; s16 pcm[4096]; int n, i, chn; u32 rate, frac; int eof; } Mus;
+typedef struct { OggVorbis_File vf; FILE *f; u8 *mem; size_t len, pos; s16 pcm[4096]; int n, i, chn; u32 rate, frac; int eof, a[2], b[2]; } Mus;
 #define NM 8
 static Mus *mus[NM]; static Mus *cur; static int cloops;
 static size_t mr(void *d, size_t s, size_t n, void *h) { Mus *m = h; size_t l = s * n; if (l > m->len - m->pos) l = m->len - m->pos; memcpy(d, m->mem + m->pos, l); m->pos += l; return s ? l / s : 0; }
@@ -74,23 +81,21 @@ void imp_Mix_LoadMUS(void) {
     vorbis_info *vi = ov_info(&m->vf, -1); m->chn = vi->channels; m->rate = vi->rate; mus[k] = m; RET(0x2000 + k);
 }
 static Mus *mh(u32 h) { return h > 0x2000 && h < 0x2000 + NM ? mus[h - 0x2000] : 0; }
-void imp_Mix_PlayMusic(void) { Mus *m = mh(A(0)); plat_audio_lock(); cur = 0; if (m) { m->n = m->i = 0; m->frac = 0; m->eof = 0; ov_raw_seek(&m->vf, 0); cloops = (s32)A(1); cur = m; } plat_audio_unlock(); RET(m ? 0 : -1); }
+void imp_Mix_PlayMusic(void) { Mus *m = mh(A(0)); plat_audio_lock(); cur = 0; if (m) { m->n = m->i = 0; m->frac = 44100; m->a[0] = m->a[1] = m->b[0] = m->b[1] = 0; m->eof = 0; ov_raw_seek(&m->vf, 0); cloops = (s32)A(1); cur = m; } plat_audio_unlock(); RET(m ? 0 : -1); }
 void imp_Mix_HaltMusic(void) { plat_audio_lock(); cur = 0; plat_audio_unlock(); RET(0); }
 void imp_Mix_FreeMusic(void) { u32 h = A(0); Mus *m = mh(h); if (m) { plat_audio_lock(); if (cur == m) cur = 0; mus[h - 0x2000] = 0; plat_audio_unlock(); ov_clear(&m->vf); free(m->mem); free(m); } RET(0); }
-static int mus_frame(Mus *m, int *l, int *r) {
+static int mus_next(Mus *m, int *l, int *r) {      /* naechster Originalwert */
     while (m->i >= m->n) {
-        int bs; long b;
-#ifdef __vita__
-        b = ov_read(&m->vf, (char *)m->pcm, sizeof m->pcm, 0, 2, 1, &bs);
-#else
-        b = ov_read(&m->vf, (char *)m->pcm, sizeof m->pcm, 0, 2, 1, &bs);
-#endif
-        if (b <= 0) { if (m->eof++ > 2) return 0; if (cloops == 0 || cloops == 1) return 0; if (cloops > 0) cloops--; ov_raw_seek(&m->vf, 0); continue; }
-        m->eof = 0; m->i -= m->n; if (m->i < 0) m->i = 0; m->n = b / 2 / m->chn;
+        int bs; long b = ov_read(&m->vf, (char *)m->pcm, sizeof m->pcm, 0, 2, 1, &bs);
+        if (b <= 0) { if (m->eof++ > 2 || cloops == 0 || cloops == 1) return 0; if (cloops > 0) cloops--; ov_raw_seek(&m->vf, 0); continue; }
+        m->eof = 0; m->i = 0; m->n = b / 2 / m->chn;
     }
-    *l = m->pcm[m->i * m->chn]; *r = m->chn > 1 ? m->pcm[m->i * m->chn + 1] : *l;
-    m->frac += m->rate; while (m->frac >= 44100) { m->frac -= 44100; m->i++; }
-    return 1;
+    *l = m->pcm[m->i * m->chn]; *r = m->chn > 1 ? m->pcm[m->i * m->chn + 1] : *l; m->i++; return 1;
+}
+static int mus_frame(Mus *m, int *l, int *r) {     /* linear auf 44100 Hz */
+    while (m->frac >= 44100) { m->frac -= 44100; m->a[0] = m->b[0]; m->a[1] = m->b[1]; if (!mus_next(m, &m->b[0], &m->b[1])) return 0; }
+    int f = m->frac * 256 / 44100; *l = (m->a[0] * (256 - f) + m->b[0] * f) >> 8; *r = (m->a[1] * (256 - f) + m->b[1] * f) >> 8;
+    m->frac += m->rate; return 1;
 }
 void z_mix(s16 *o, int fr) {
     for (int i = 0; i < fr; i++) {

@@ -1,20 +1,30 @@
 /* Testlauf ohne Bildschirm: Mesa-Software, simulierte Uhr, Eingaben per Z_SCRIPT, Bilder als PPM.
  * Z_SCRIPT="bild:aktion;..."  aktion: c,x,y (Klick) r,x,y (Rechtsklick) m,x,y (Maus) k,code (Taste) s,datei (Bild) q (Ende); x,y in 960x544 */
+#define _GNU_SOURCE
 #include "z_host.h"
 #include <stdlib.h>
 #include <signal.h>
+#include <sys/time.h>
+#include <ucontext.h>
+#include <time.h>
 typedef void *E_; E_ eglGetPlatformDisplay(unsigned, void *, const intptr_t *); unsigned eglInitialize(E_, int *, int *), eglChooseConfig(E_, const int *, E_ *, int, int *), eglBindAPI(unsigned), eglMakeCurrent(E_, E_, E_, E_);
 E_ eglCreatePbufferSurface(E_, E_, const int *), eglCreateContext(E_, E_, E_, const int *); int eglGetError(void);
 void glReadPixels(int, int, int, int, unsigned, unsigned, void *); void glFinish(void); unsigned glGetError(void);
 int plat_w = 960, plat_h = 544; static int frame, lx = -1, ly; static u32 clk; static ZEvent q[256]; static int qh, qt; static char *scr;
 void plat_init(void) { scr = getenv("Z_SCRIPT"); if (getenv("Z_DATA")) z_base = getenv("Z_DATA"); }
-void plat_exit(int c) { z_log("Ende nach %d Bildern, Code %d", frame, c); fflush(0); _Exit(c); }
+static void prof_end(void);
+void plat_exit(int c) { prof_end(); z_log("Ende nach %d Bildern, Code %d", frame, c); fflush(0); _Exit(c); }
 void plat_gl_init(void) {
     E_ d = eglGetPlatformDisplay(0x31DD, 0, 0), cf, s, c; int n = 0; eglInitialize(d, 0, 0); eglBindAPI(0x30A2);
     int a[] = {0x3033, 1, 0x3040, 8, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3038}; eglChooseConfig(d, a, &cf, 1, &n);
     int b[] = {0x3057, plat_w, 0x3056, plat_h, 0x3038}; s = eglCreatePbufferSurface(d, cf, b); c = eglCreateContext(d, cf, 0, 0);
     if (!n || !eglMakeCurrent(d, s, s, c)) { z_log("EGL-Fehler %x", eglGetError()); plat_exit(3); }
 }
+/* Z_PROF=bild: ab diesem Bild Stichproben nehmen, Adressen nach build/prof.txt */
+static u64 smp[1 << 20]; static int nsm;
+static void onprof(int s, siginfo_t *i, void *u) { (void)s; (void)i; if (nsm < 1 << 20) smp[nsm++] = ((ucontext_t *)u)->uc_mcontext.gregs[REG_RIP]; }
+static void prof_start(void) { struct sigaction a; memset(&a, 0, sizeof a); a.sa_sigaction = onprof; a.sa_flags = SA_SIGINFO | SA_RESTART; sigaction(SIGPROF, &a, 0); struct itimerval t = {{0, 1000}, {0, 1000}}; setitimer(ITIMER_PROF, &t, 0); }
+static void prof_end(void) { if (!nsm) return; FILE *f = fopen("build/prof.txt", "w"); for (int k = 0; k < nsm; k++) fprintf(f, "%llx\n", (unsigned long long)smp[k]); fclose(f); }
 static void push(int t, int x, int y, int b, int s) { q[qt++ & 255] = (ZEvent){t, x * Z_VW / plat_w, y * Z_VH / plat_h, b, s}; }
 static void shot(const char *n) {
     static u8 b[960 * 544 * 4]; glFinish(); glReadPixels(0, 0, plat_w, plat_h, 0x1908, 0x1401, b);
@@ -25,6 +35,11 @@ static void shot(const char *n) {
 static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
 void plat_swap(void) {
     if (lx >= 0) z_draw_cursor(lx, ly);
+    { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real); memset(&zst, 0, sizeof zst); }
+    if (getenv("Z_PROF") && atoi(getenv("Z_PROF")) == frame) prof_start();
+#ifdef Z_TRACE_SEQ
+    { extern int z_seq; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
+#endif
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
     for (int k = 0; k < (nl > 64 ? 64 : nl); k++) if (later[k].at == frame) push(later[k].t, later[k].x, later[k].y, later[k].b, later[k].sc);
     for (char *p = scr; p && *p;) { int f, x = 0, y = 0, n = 0; char a; char nm[200] = "";

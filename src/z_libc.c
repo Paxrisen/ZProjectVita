@@ -40,7 +40,7 @@ void imp_sprintf(void) { static char b[16384]; int n = z_vformat(b, sizeof b, ST
 void imp__vsnprintf(void) { u32 cap = A(1); static char b[16384]; int n = z_vformat(b, sizeof b, STR(A(2)), A(3)); u8 *o = PTR(A(0));
     if (n >= (int)sizeof b) n = sizeof b - 1;
     if ((u32)n < cap) memcpy(o, b, n + 1); else { memcpy(o, b, cap); if ((u32)n > cap) n = -1; } RET(n); }
-void imp_printf(void) { char b[1000]; int n = z_vformat(b, sizeof b, STR(A(0)), cpu.esp + 8); z_log("spiel: %s", b); RET(n); }
+void imp_printf(void) { char b[1000]; int n = z_vformat(b, sizeof b, STR(A(0)), cpu.esp + 8); if (b[0] && b[0] != '\n' && !strstr(b, "Loaded:")) z_log("spiel: %s", b); RET(n); }
 void imp_fprintf(void);
 /* ---- Dateien: Spiel bekommt kleine Nummern statt FILE* */
 #define NF 64
