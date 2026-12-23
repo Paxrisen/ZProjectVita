@@ -18,8 +18,8 @@ Geprüfte Alternativen:
 ## Etappen
 - [x] 0. Analyse und Werkzeuge
 - [x] 1. Übersetzer `tools/recomp_z.py` (x86 inkl. SSE -> C), Vergleichstests in `tests/difftest/`
-- [ ] 2. Laufzeit: Speicherabbild mit Relokationen, MSVCR110-, SDL2-, GL- und Mixer-Ersatz. Erst unter Linux (32 Bit) starten
-- [ ] 3. Erste VPK: Hauptmenü auf der Vita, Log nach `ux0:data/Z/`
+- [x] 2. Laufzeit unter `src/`; Spiel läuft unter Linux: Menü, Video, Level 1, Speichern
+- [ ] 3. Erste VPK `Z-Vita_v0.1.vpk` gebaut, **Test auf der Vita steht aus**; Log: `ux0:data/Z/z-vita.log`
 - [ ] 4. Ein Level spielbar: Stick/Touch als Maus, Ton, Musik, Speichern
 - [ ] 5. Zwischenvideos (JVI/JVV; Decoder steckt in der EXE), Tempo, Sprachen
 - [ ] 6. Vita-Menü DE/EN, Tastenbelegung, Bubble/LiveArea ohne fremdes Material
@@ -49,12 +49,36 @@ Der dortige Übersetzer kann kein SSE, Z braucht es. Deshalb neuer Übersetzer a
 - Vita: vitaGL braucht `libshacccg.suprx` auf dem Gerät.
 - Dieses Repo ist öffentlich: keine Spieldateien, kein `gen/`, keine VPK mit übersetztem Code.
 
+## Laufzeit (Etappe 2)
+| Datei | Inhalt |
+|---|---|
+| `src/z_core.c` | `Z.exe` laden (nur Daten, SHA/Kopf wird geprüft), Zeiger anpassen, indirekte Aufrufe, Start (Konstruktoren, WinMain 0x46daa0) |
+| `src/z_libc.c` | MSVCR110/KERNEL32: printf, Dateien, Zufall (wie MSVC), Sortieren, Zeit |
+| `src/z_sdl.c` | SDL2, eigener Mischer (44100 Hz stereo, Musik per vorbisfile), Netzwerk als Attrappe |
+| `src/z_gl.c` | OpenGL, Umrechnung 1920x1088 -> 960x544, eigener Mauszeiger |
+| `src/plat_vita.c` / `src/plat_linux.c` | Eingabe, Bild, Ton / Testlauf ohne Bildschirm |
+
+Dem Spiel wird 1920x1088 gemeldet (es verlangt mindestens 1024 Breite). Das Spiel kennt nur Maus und Esc.
+```sh
+python3 tools/recomp_z.py Z.exe gen
+tools/build_linux.sh                         # ZDEF="-DZ_TRACE_FILES" zeigt alle Dateizugriffe
+Z_DATA=spiel/ Z_EXE=spiel/Z.exe Z_SCRIPT="60:c,480,120;300:s,bild.ppm;301:q" build/z_linux
+tools/monkey.sh spiel 15000 1 2              # Stresstest mit Zufallsklicks
+cmake -S . -B build/vita && cmake --build build/vita -j2    # -> build/vita/Z-Vita_v0.1.vpk (~2 min)
+python3 tools/zdis.py Z.exe 46daa0 60        # Disassembly mit Import- und Textnamen; "xref name" sucht Verwendungen
+```
+Steuerung: linker Stick/Steuerkreuz Zeiger (L langsam), Kreuz links, Kreis rechts, rechter Stick scrollt, START Pausemenü, Touch direkt.
+Auf der Vita: kompletter GOG-Ordner nach `ux0:data/Z/` (dort liegt auch `Z.exe`).
+
+## Vertrieb
+- Privat (Nutzer): fertige VPK mit übersetztem Code. Öffentlich: nur VPK ohne Spielcode + Patcher.
+
 ## Stand 23.12.2026
 - Werkzeugtest-VPK (vitaGL, Shader) läuft auf der Vita des Nutzers.
-- Etappe 1 fertig: kompletter Spielcode übersetzt, kompiliert für x86-64 (Test) und Vita (~1 MB, ~1:40 min).
-- Es gibt noch keine Laufzeit, das Spiel startet noch nicht.
+- Etappen 1 und 2 fertig. Unter Linux geprüft: Menüs, Optionen, Sprachwechsel, Video, Level 1, Einheiten steuern, Scrollen, Autospeichern,
+  Stresstest zwei Läufe mit je 15.000 Bildern ohne Abbruch.
+- v0.1 gebaut, noch nicht auf der Vita getestet. Nicht geprüft: weitere Level, Sieg/Niederlage, Tempo.
+- Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
+- Mehrspieler ist abgeschaltet.
 
-**Nächster Schritt:** Etappe 2. Laufzeit unter `src/`: EXE-Abbild aus `Z.exe` laden (`z_image`, Relokationen, Import-Slots =
-eigene Adresse), `z_call_ind`, `z_trap`, Importfunktionen `imp_*` (Argumente ab `M32(cpu.esp+4)`, danach `esp += 4`, bei stdcall plus Argumente;
-Tabelle `SC[]` in `tests/difftest/difftest.c`). Zuerst unter Linux mit Software-GL starten, alle Zeiger unter 4 GB halten.
-Dafür werden die Spieldateien aus `C:\Games\Z` gebraucht (Videos zuerst weglassen).
+**Nächster Schritt:** Rückmeldung/Log von v0.1 auswerten, dann Etappe 4.

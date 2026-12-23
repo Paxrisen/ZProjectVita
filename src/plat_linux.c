@@ -1,0 +1,58 @@
+/* Testlauf ohne Bildschirm: Mesa-Software, simulierte Uhr, Eingaben per Z_SCRIPT, Bilder als PPM.
+ * Z_SCRIPT="bild:aktion;..."  aktion: c,x,y (Klick) r,x,y (Rechtsklick) m,x,y (Maus) k,code (Taste) s,datei (Bild) q (Ende); x,y in 960x544 */
+#include "z_host.h"
+#include <stdlib.h>
+#include <signal.h>
+typedef void *E_; E_ eglGetPlatformDisplay(unsigned, void *, const intptr_t *); unsigned eglInitialize(E_, int *, int *), eglChooseConfig(E_, const int *, E_ *, int, int *), eglBindAPI(unsigned), eglMakeCurrent(E_, E_, E_, E_);
+E_ eglCreatePbufferSurface(E_, E_, const int *), eglCreateContext(E_, E_, E_, const int *); int eglGetError(void);
+void glReadPixels(int, int, int, int, unsigned, unsigned, void *); void glFinish(void); unsigned glGetError(void);
+int plat_w = 960, plat_h = 544; static int frame, lx = -1, ly; static u32 clk; static ZEvent q[256]; static int qh, qt; static char *scr;
+void plat_init(void) { scr = getenv("Z_SCRIPT"); if (getenv("Z_DATA")) z_base = getenv("Z_DATA"); }
+void plat_exit(int c) { z_log("Ende nach %d Bildern, Code %d", frame, c); fflush(0); _Exit(c); }
+void plat_gl_init(void) {
+    E_ d = eglGetPlatformDisplay(0x31DD, 0, 0), cf, s, c; int n = 0; eglInitialize(d, 0, 0); eglBindAPI(0x30A2);
+    int a[] = {0x3033, 1, 0x3040, 8, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3038}; eglChooseConfig(d, a, &cf, 1, &n);
+    int b[] = {0x3057, plat_w, 0x3056, plat_h, 0x3038}; s = eglCreatePbufferSurface(d, cf, b); c = eglCreateContext(d, cf, 0, 0);
+    if (!n || !eglMakeCurrent(d, s, s, c)) { z_log("EGL-Fehler %x", eglGetError()); plat_exit(3); }
+}
+static void push(int t, int x, int y, int b, int s) { q[qt++ & 255] = (ZEvent){t, x * Z_VW / plat_w, y * Z_VH / plat_h, b, s}; }
+static void shot(const char *n) {
+    static u8 b[960 * 544 * 4]; glFinish(); glReadPixels(0, 0, plat_w, plat_h, 0x1908, 0x1401, b);
+    FILE *f = fopen(n, "wb"); if (!f) return; fprintf(f, "P6\n%d %d\n255\n", plat_w, plat_h);
+    for (int y = plat_h - 1; y >= 0; y--) for (int x = 0; x < plat_w; x++) fwrite(b + (y * plat_w + x) * 4, 1, 3, f);
+    fclose(f);
+}
+static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
+void plat_swap(void) {
+    if (lx >= 0) z_draw_cursor(lx, ly);
+    frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
+    for (int k = 0; k < (nl > 64 ? 64 : nl); k++) if (later[k].at == frame) push(later[k].t, later[k].x, later[k].y, later[k].b, later[k].sc);
+    for (char *p = scr; p && *p;) { int f, x = 0, y = 0, n = 0; char a; char nm[200] = "";
+        if (sscanf(p, "%d:%c%n", &f, &a, &n) < 2) break;
+        if (f == frame) {
+            if (a == 's') { sscanf(p + n, ",%199[^;]", nm); shot(nm); }
+            else if (a == 'q') plat_exit(0);
+            else if (a == 'd') { int x2, y2; sscanf(p + n, ",%d,%d,%d,%d", &x, &y, &x2, &y2); push(0x401, x, y, 1, 0);   /* ziehen */
+                for (int k = 1; k <= 8; k++) { later[nl & 63].t = 0x400; later[nl & 63].x = x + (x2 - x) * k / 8; later[nl & 63].y = y + (y2 - y) * k / 8; later[nl & 63].b = 1; later[nl++ & 63].at = frame + k; }
+                later[nl & 63].t = 0x402; later[nl & 63].x = x2; later[nl & 63].y = y2; later[nl & 63].b = 1; later[nl++ & 63].at = frame + 10; }
+            else { sscanf(p + n, ",%d,%d", &x, &y);
+                if (a == 'k') { push(0x300, 0, 0, 0, x); later[nl & 63].t = 0x301; later[nl & 63].sc = x; later[nl++ & 63].at = frame + 3; }
+                else { push(0x400, x, y, 0, 0); if (a != 'm') { int b = a == 'r' ? 3 : 1; later[nl & 63].t = 0x401; later[nl & 63].x = x; later[nl & 63].y = y; later[nl & 63].b = b; later[nl++ & 63].at = frame + 2; later[nl & 63] = later[(nl - 1) & 63]; later[nl & 63].t = 0x402; later[nl++ & 63].at = frame + 5; } } }
+        }
+        p = strchr(p, ';'); if (p) p++;
+    }
+    static int mk = -2; static u32 r; if (mk == -2) { char *m = getenv("Z_MONKEY"); mk = m ? atoi(m) : -1; r = mk * 7919 + 1; }   /* Stresstest */
+    if (mk >= 0 && frame > 150 && frame % 7 == 0) {
+#define RN(n) ((r = r * 1103515245u + 12345u, r >> 8) % (n))
+        int x = RN(960), y = 40 + RN(500), b = RN(8) ? 1 : 3; push(0x400, x, y, 0, 0); push(0x401, x, y, b, 0);
+        if (RN(4) == 0) { x = RN(960); y = RN(544); push(0x400, x, y, 1, 0); } push(0x402, x, y, b, 0);
+        if (RN(3) == 0) push(0x400, RN(2) ? 0 : 959, RN(2) ? 0 : 543, 0, 0);
+        if (RN(300) == 0) { push(0x300, 0, 0, 0, 41); push(0x301, 0, 0, 0, 41); }
+    }
+    static s16 au[2 * 2594]; static FILE *af; z_mix(au, 2594); if (!af && getenv("Z_AUDIO")) af = fopen(getenv("Z_AUDIO"), "wb"); if (af) fwrite(au, 4, 2594, af);
+}
+int plat_poll(ZEvent *e) { if (qh == qt) return 0; *e = q[qh++ & 255]; if (e->type >= 0x400) { lx = e->x; ly = e->y; } return 1; }
+u32 plat_ticks(void) { return clk += 4; }
+u32 plat_lcid(void) { return getenv("Z_LCID") ? strtoul(getenv("Z_LCID"), 0, 0) : 0x407; }
+void plat_audio_start(void) {} void plat_audio_lock(void) {} void plat_audio_unlock(void) {}
+int main(void) { plat_init(); if (!z_load_image(getenv("Z_EXE") ? getenv("Z_EXE") : "Z.exe")) return 1; z_run(); plat_exit(0); }
