@@ -15,7 +15,8 @@ void glReadPixels(int, int, int, int, unsigned, unsigned, void *); void glFinish
 int plat_w = 960, plat_h = 544; static int frame, lx = -1, ly; static u32 clk; static ZEvent q[256]; static int qh, qt; static char *scr;
 void plat_init(void) { scr = getenv("Z_SCRIPT"); if (getenv("Z_DATA")) z_base = getenv("Z_DATA"); }
 static void prof_end(void);
-void plat_exit(int c) { prof_end(); z_log("Ende nach %d Bildern, Code %d", frame, c); fflush(0); _Exit(c); }
+extern void z_ende(void) __attribute__((weak));      /* tests/original: Beobachtungen ausgeben */
+void plat_exit(int c) { prof_end(); z_log("Ende nach %d Bildern, Code %d", frame, c); if (z_ende) z_ende(); fflush(0); _Exit(c); }
 void plat_gl_init(void) {
     E_ d = eglGetPlatformDisplay(0x31DD, 0, 0), cf, s, c; int n = 0; eglInitialize(d, 0, 0); eglBindAPI(0x30A2);
     int a[] = {0x3033, 1, 0x3040, 8, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, 0x3038}; eglChooseConfig(d, a, &cf, 1, &n);
@@ -37,7 +38,8 @@ static void shot(const char *n) {
 static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
 static ZPad pad; static int padoff;
 void plat_pad(ZPad *p) { *p = pad; }
-u32 plat_real_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
+u32 plat_real_ms(void) { static int fest = -1; if (fest < 0) fest = getenv("Z_ZEIT") != 0; if (fest) return clk;      /* Vergleichslaeufe: keine echte Zeit */
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1000 + t.tv_nsec / 1000000; }
 void plat_swap(void) { z_overlay(); if (lx >= 0) z_draw_cursor(lx, ly); plat_present(); z_paused = 0; }
 void plat_present(void) {
     { static int st = -1; if (st < 0) st = getenv("Z_STATS") ? atoi(getenv("Z_STATS")) : 0; if (st && frame % st == 0) fprintf(stderr, "stat %d uhr %u arrays %u/%u elem %u/%u upload %u/%uK bind %u gen %u echt %u\n", frame, clk, zst.ar, zst.arv, zst.el, zst.elv, zst.up, zst.upb >> 10, zst.bind, zst.gen, zst.real);  }
@@ -74,6 +76,8 @@ void plat_present(void) {
         }
         p = strchr(p, ';'); if (p) p++;
     }
+    /* Z_PRUEF=n: alle n Bilder Pruefsumme ueber alle Spieldaten (Vergleich mit build/z_original) */
+    { static int n = -1; if (n < 0) n = getenv("Z_PRUEF") ? atoi(getenv("Z_PRUEF")) : 0; if (n && frame % n == 0) { u64 h = 14695981039346656037ull; const u64 *q = (const u64 *)P(IMG + 0x77000); for (int k = 0; k < 0x20c400 / 8; k++) h = (h ^ q[k]) * 1099511628211ull; fprintf(stderr, "PRUEF %d lv %d %016llx\n", frame, *(s16 *)P(IMG + 0x222c7a), (unsigned long long)h); } }
     /* Z_KETTE=bildmuster: ganze Kampagne durchlaufen. Je Level Z_LEVELBILDER Bilder spielen (mit Zufallsklicks), Bildschirmfoto, Sieg ausloesen, weiterklicken */
     { static int on = -1, n, w, last; static u32 z = 99; const char *pat = getenv("Z_KETTE"); if (on < 0) on = pat != 0; int dur = getenv("Z_LEVELBILDER") ? atoi(getenv("Z_LEVELBILDER")) : 400;
       if (on && frame > 240) {

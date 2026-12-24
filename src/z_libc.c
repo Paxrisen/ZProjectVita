@@ -150,7 +150,7 @@ void imp_bsearch(void) {
     RET(r);
 }
 /* ---- Zeit */
-void imp__time64(void) { s64 t = (s64)time(0); u32 p = A(0); if (p) M64(p) = (u64)t; cpu.edx = (u32)((u64)t >> 32); RET((u32)t); }
+void imp__time64(void) { s64 t = (s64)time(0); if (getenv("Z_ZEIT")) t = atoll(getenv("Z_ZEIT")); u32 p = A(0); if (p) M64(p) = (u64)t; cpu.edx = (u32)((u64)t >> 32); RET((u32)t); }
 static u32 gtm;
 void imp__localtime64(void) { time_t t = (time_t)M64(A(0)); struct tm *q = localtime(&t); if (!q) { RET(0); return; } if (!gtm) gtm = G(z_malloc(36));
     int v[9] = {q->tm_sec, q->tm_min, q->tm_hour, q->tm_mday, q->tm_mon, q->tm_year, q->tm_wday, q->tm_yday, q->tm_isdst}; memcpy(PTR(gtm), v, 36); RET(gtm); }

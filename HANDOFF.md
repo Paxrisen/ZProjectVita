@@ -112,4 +112,6 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   beim Nutzer. `tests/patcher_linux.sh Z.exe` spielt die Schritte unter Linux nach (Ergebnis: gleicher Code). **Windows-Test steht aus.**
 - Öffentliche VPK mit Emulator wie bei C2-Vita gibt es nicht; nur der Patcher wird veröffentlicht.
 
+- Spielverhalten gegen den originalen Maschinencode geprüft (alle 20 Level gleich): `docs/VERGLEICH_ORIGINAL.md`.
+
 **Nächster Schritt:** Nutzer testet den Patcher unter Windows und die damit gebaute VPK. Danach auf Wunsch GitHub-Release (nur Patcher-ZIP, KI-Hinweis im Text).
