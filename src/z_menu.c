@@ -2,7 +2,7 @@
 #include "z_net.h"
 #include "z_font.h"
 #ifndef Z_VERSION
-#define Z_VERSION "1.1"
+#define Z_VERSION "1.0"
 #endif
 int z_de(void) { static int l = -1; if (l < 0) l = plat_lcid() == 0x407; return zcfg.lang ? zcfg.lang == 1 : l; }
 #define T(d, e) (z_de() ? (d) : (e))
@@ -174,10 +174,8 @@ enum { P_MAIN, P_SET, P_KEYS, P_MED, P_HIST, P_ABOUT, P_NET, NPAGE };
 static int page, sel[NPAGE], scroll, lev, armed;
 typedef struct { const char *v, *d, *e; } Hist;
 static const Hist hist[] = {
-    {"1.1", "Mehrspieler für zwei Vitas: Rot gegen Blau, über Ad-hoc, gleiches WLAN oder Internet mit Code\nEinheiten und Geschütze lassen sich mit der rechten Maustaste abwählen, Geschütze auch durch erneutes Anklicken",
-     "Multiplayer for two Vitas: red against blue, via ad-hoc, same Wi-Fi or Internet with a code\nUnits and guns can be deselected with the right mouse button, guns also by clicking them again"},
-    {"1.0", "Erste Veröffentlichung\nZ läuft nativ auf der Vita, alle 20 Level und Videos\nOriginal-Oberfläche von 1996 und moderne Oberfläche, jederzeit umschaltbar\nVier Zoomstufen und flüssiger Zeiger\nVita-Menü auf Deutsch und Englisch, Tasten frei belegbar, Touch\n25 Medaillen",
-     "First release\nZ runs natively on the Vita, all 20 levels and videos\nOriginal 1996 interface and modern interface, switchable at any time\nFour zoom steps and a smooth pointer\nVita menu in English and German, assignable buttons, touch\n25 medals"}};
+    {"1.0", "Erste Veröffentlichung\nZ läuft nativ auf der Vita, alle 20 Level und Videos\nOriginal-Oberfläche von 1996 und moderne Oberfläche, jederzeit umschaltbar\nMehrspieler für zwei Vitas: Ad-hoc, gleiches WLAN oder Internet mit Code\nVier Zoomstufen und flüssiger Zeiger\nVita-Menü auf Deutsch und Englisch, Tasten frei belegbar, Touch\nEinheiten und Geschütze mit der rechten Maustaste abwählbar\n25 Medaillen",
+     "First release\nZ runs natively on the Vita, all 20 levels and videos\nOriginal 1996 interface and modern interface, switchable at any time\nMultiplayer for two Vitas: ad-hoc, same Wi-Fi or Internet with a code\nFour zoom steps and a smooth pointer\nVita menu in English and German, assignable buttons, touch\nUnits and guns can be deselected with the right mouse button\n25 medals"}};
 #define NH (int)(sizeof hist / sizeof *hist)
 #define NSET 12
 static const char *onoff(int v) { return v ? T("An", "On") : T("Aus", "Off"); }

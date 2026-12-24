@@ -116,6 +116,6 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
 
 **Nächster Schritt:** Nutzer testet den Patcher unter Windows und die damit gebaute VPK. Danach auf Wunsch GitHub-Release (nur Patcher-ZIP, KI-Hinweis im Text).
 
-- **v1.1** (24.12.2026, **Test auf der Vita steht aus**): Mehrspieler für zwei Vitas (`docs/MEHRSPIELER.md`); Abwählen mit kurzem Rechtsklick, Geschütz auch durch
+- **v1.0, Stand 24.12.2026** (Nutzer: bis zur Veröffentlichung bleibt alles 1.0, kein neuer Verlaufseintrag; **Test auf der Vita steht aus**): Mehrspieler für zwei Vitas (`docs/MEHRSPIELER.md`); Abwählen mit kurzem Rechtsklick, Geschütz auch durch
   erneutes Anklicken (im Original bleibt ein Geschütz gewählt, bis man etwas anderes anklickt). Kampagnenvergleich mit dem Original: 284 von 284 gleich.
 - Nächster Schritt: Rückmeldung zum Mehrspieler auf zwei Vitas (Ad-hoc zuerst, dann WLAN, dann Internet), `z-vita.log` von beiden ansehen. Patcher-Test unter Windows steht noch aus.

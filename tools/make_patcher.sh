@@ -3,7 +3,7 @@
 # Im Paket: Uebersetzer, eigener Code als fertige Objektdatei, LiveArea. KEIN Spielcode; der entsteht erst beim Nutzer aus dessen Z.exe.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-V=1.1; CC=arm-vita-eabi-gcc; L=$(dirname "$($CC -print-libgcc-file-name)"); A=$VITASDK/arm-vita-eabi/lib
+V=1.0; CC=arm-vita-eabi-gcc; L=$(dirname "$($CC -print-libgcc-file-name)"); A=$VITASDK/arm-vita-eabi/lib
 O=build/vita/CMakeFiles/zvita.dir; P=build/patcher/Z-Vita-Patcher; rm -rf build/patcher; mkdir -p $P/data/obj $P/data/pkg $P/data/py
 arm-vita-eabi-ld -r -o $P/data/obj/z_pre.o $L/crti.o $L/crtbegin.o $A/crt0.o
 arm-vita-eabi-ld -r -o $P/data/obj/z_post.o $L/crtend.o $L/crtn.o
