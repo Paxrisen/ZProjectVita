@@ -1,5 +1,5 @@
-﻿# Z-Vita Patcher 1.0 - erzeugt aus der eigenen Z.exe die native Z-Vita VPK
-# Z-Vita Patcher 1.0 - builds the native Z-Vita VPK from your own Z.exe
+﻿# Z-Vita Patcher 1.1 - erzeugt aus der eigenen Z.exe die native Z-Vita VPK
+# Z-Vita Patcher 1.1 - builds the native Z-Vita VPK from your own Z.exe
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -21,7 +21,7 @@ function Run($exe, $argList) {
 }
 function Q($s) { return '"' + $s + '"' }
 
-Write-Host "Z-Vita Patcher 1.0" -ForegroundColor Yellow
+Write-Host "Z-Vita Patcher 1.1" -ForegroundColor Yellow
 Write-Host "Dieses Programm uebersetzt DEINE Z.exe in nativen PS-Vita-Code und baut daraus eine VPK."
 Write-Host "This tool translates YOUR Z.exe into native PS Vita code and builds a VPK from it."
 
@@ -153,9 +153,9 @@ $link += @('-lgcc', (Q (Join-Path $ob 'z_post.o')), '-o', (Q $elf))
 Run $gcc $link
 Run (Join-Path $sdk 'bin\vita-elf-create.exe') @((Q $elf), (Q $velf))
 Run (Join-Path $sdk 'bin\vita-make-fself.exe') @('-c', (Q $velf), (Q $eboot))
-Run (Join-Path $sdk 'bin\vita-mksfoex.exe') @('-s', 'TITLE_ID=ZVIT00001', '-s', 'APP_VER=01.00', 'Z-Vita', (Q $sfo))
+Run (Join-Path $sdk 'bin\vita-mksfoex.exe') @('-s', 'TITLE_ID=ZVIT00001', '-s', 'APP_VER=01.01', 'Z-Vita', (Q $sfo))
 $pk = Join-Path $Data 'pkg'
-$out = Join-Path $Root 'Z-Vita_1.0.vpk'
+$out = Join-Path $Root 'Z-Vita_1.1.vpk'
 if (Test-Path $out) { Remove-Item $out }
 $pa = @('-s', (Q $sfo), '-b', (Q $eboot))
 foreach ($f in @('icon0.png', 'pic0.png', 'livearea\contents\bg.png', 'livearea\contents\startup.png', 'livearea\contents\template.xml')) {

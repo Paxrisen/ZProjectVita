@@ -1,8 +1,8 @@
 /* Vita-Menue (DE/EN), Medaillen, Update-Verlauf, Versionshinweis im Hauptmenue. Alles wird ueber das Bild des Spiels gezeichnet. */
-#include "z_port.h"
+#include "z_net.h"
 #include "z_font.h"
 #ifndef Z_VERSION
-#define Z_VERSION "1.0"
+#define Z_VERSION "1.1"
 #endif
 int z_de(void) { static int l = -1; if (l < 0) l = plat_lcid() == 0x407; return zcfg.lang ? zcfg.lang == 1 : l; }
 #define T(d, e) (z_de() ? (d) : (e))
@@ -145,8 +145,9 @@ void z_medal_end(int won, int lv) {
 int z_main_click(int x, int y) { x /= 2; y /= 2; if (!z_in_main || x < MBX || x >= MBX + MBW || y < MBY || y >= MBY + MBH) return 0; z_want_menu = 1; return 1; }
 /* ---- Einblendungen ueber dem laufenden Spiel */
 void z_overlay(void) {
-    if (!ntoast && !z_in_main) return;
+    int wait = z_mp_wait() ? 1 : z_mp_lost() ? 2 : 0; if (!ntoast && !z_in_main && !wait) return;
     z_ovl_begin(); font();
+    if (wait) { const char *t = wait == 2 ? T("Die Verbindung zum Mitspieler ist beendet.", "The connection to the other player has ended.") : T("Warte auf den Mitspieler ...", "Waiting for the other player ..."); float w = width(t, 1) + 40; box(480 - w / 2, 250, w, 44, DK, .92f); frame(480 - w / 2, 250, w, 44, OR, 1); text(500 - w / 2, 259, 1, YE, t); }
     if (z_in_main) {
         char b[80]; snprintf(b, sizeof b, "Z-Vita %s · Paxrisen", Z_VERSION);
         { const char *v = T("Vita-Menü", "Vita Menu"); button(MBX, MBY, MBW, MBH, 0, 0); text(MBX + (MBW - width(v, MZ)) / 2, MBY + (MBH - 27 * MZ) / 2, MZ, WH, v); }
@@ -169,10 +170,12 @@ static const char *acn(int a) {
         *e[NAC] = {"– none –", "Left mouse button", "Right mouse button", "Zoom in", "Zoom out", "Cycle zoom", "Interface original/modern", "Pause menu (Esc)", "Vita menu", "Slow pointer (hold)", "Keep selection (hold)", "Next robot", "Next vehicle", "Next gun", "Next building", "Jump to alert"};
     return z_de() ? d[a] : e[a];
 }
-enum { P_MAIN, P_SET, P_KEYS, P_MED, P_HIST, P_ABOUT, NPAGE };
+enum { P_MAIN, P_SET, P_KEYS, P_MED, P_HIST, P_ABOUT, P_NET, NPAGE };
 static int page, sel[NPAGE], scroll, lev, armed;
 typedef struct { const char *v, *d, *e; } Hist;
 static const Hist hist[] = {
+    {"1.1", "Mehrspieler für zwei Vitas: Rot gegen Blau, über Ad-hoc, gleiches WLAN oder Internet mit Code\nEinheiten und Geschütze lassen sich mit der rechten Maustaste abwählen, Geschütze auch durch erneutes Anklicken",
+     "Multiplayer for two Vitas: red against blue, via ad-hoc, same Wi-Fi or Internet with a code\nUnits and guns can be deselected with the right mouse button, guns also by clicking them again"},
     {"1.0", "Erste Veröffentlichung\nZ läuft nativ auf der Vita, alle 20 Level und Videos\nOriginal-Oberfläche von 1996 und moderne Oberfläche, jederzeit umschaltbar\nVier Zoomstufen und flüssiger Zeiger\nVita-Menü auf Deutsch und Englisch, Tasten frei belegbar, Touch\n25 Medaillen",
      "First release\nZ runs natively on the Vita, all 20 levels and videos\nOriginal 1996 interface and modern interface, switchable at any time\nFour zoom steps and a smooth pointer\nVita menu in English and German, assignable buttons, touch\n25 medals"}};
 #define NH (int)(sizeof hist / sizeof *hist)
@@ -198,7 +201,7 @@ static void setrow(int k, const char **n, char *v) {
 static const char *sethelp(int k) {
     switch (k) {
     case 0: return T("Leisten wie im Spiel von 1996 oder die heutige Anzeige.", "Panels as in the 1996 game or today's display.");
-    case 2: return T("Aus: Original, Befehl wählt ab. An: rechte Maustaste wählt ab.", "Off: original, orders deselect. On: right mouse button deselects.");
+    case 2: return T("Aus: Befehl wählt ab. Rechte Maustaste wählt immer ab.", "Off: an order deselects. The right mouse button always deselects.");
     case 5: return zcfg.dpad == 2 ? T("Hoch: Roboter   Rechts: Fahrzeug   Runter: Geschütz   Links: Gebäude", "Up: robot   Right: vehicle   Down: gun   Left: building") : "";
     case 9: return T("Wirkt beim nächsten Start.", "Takes effect at the next start.");
     }
@@ -213,7 +216,15 @@ static void change(int k, int d) {
     case 7: zcfg.mus = clamp(zcfg.mus + d, 0, 10); break; case 8: zcfg.sfx = clamp(zcfg.sfx + d, 0, 10); break; case 9: zcfg.skipintro ^= 1; break; case 10: zcfg.lang = cyc(zcfg.lang, d, 3); break;
     }
 }
-static int rows(void) { return page == P_MAIN ? 6 : page == P_SET ? NSET : page == P_KEYS ? 9 : page == P_MED ? NM : 0; }
+/* ---- Mehrspieler */
+enum { N_MODE, N_HOST, N_FIND, N_CODE, N_STOP, N_J0 }; static int nerr;     /* N_J0.. = gefundene Hosts */
+static int nlist(int *l) {
+    int n = 0, s = vn_state(); if (z_mp) { l[0] = N_STOP; return 1; } if (lev) return 0;
+    if (s == VN_OFF) { l[n++] = N_MODE; l[n++] = N_HOST; l[n++] = N_FIND; return n; }
+    if (s == VN_HOST && vn_mode == 2) l[n++] = N_CODE; if (s == VN_SEARCH) for (int k = 0; k < vn_hosts(); k++) l[n++] = N_J0 + k; l[n++] = N_STOP; return n;
+}
+static int nnet(void) { int l[12]; return nlist(l); }
+static int rows(void) { return page == P_MAIN ? 7 : page == P_NET ? nnet() : page == P_SET ? NSET : page == P_KEYS ? 9 : page == P_MED ? NM : 0; }
 #define X0 90
 #define Y0 26
 #define W0 780
@@ -230,15 +241,15 @@ static void draw(void) {
     box(0, 0, 960, 544, 0, back ? .55f : 1); int gr = haveg();
     if (gr) { color(0xffffff, 1); pic(G_WIDE, 0, 0, 676, 591, 100, 4, 760, 540); pic(G_LEFT, 0, 0, 118, 592, 6, 4, 94, 540); pic(G_RIGHT, 0, 0, 116, 592, 860, 4, 94, 540); if (page != P_MAIN) pic(G_INFO, 0, 0, 669, 362, X0 + 4, Y0 + 52, W0 - 8, H0 - 80); }
     else { box(X0, Y0, W0, H0, DK, .96f); frame(X0, Y0, W0, H0, 0x5a6068, 1); }
-    static const char *td[NPAGE] = {"Z-Vita", "Einstellungen", "Tastenbelegung", "Medaillen", "Update-Verlauf", "Über Z-Vita"}, *te[NPAGE] = {"Z-Vita", "Settings", "Buttons", "Medals", "Update history", "About Z-Vita"};
+    static const char *td[NPAGE] = {"Z-Vita", "Einstellungen", "Tastenbelegung", "Medaillen", "Update-Verlauf", "Über Z-Vita", "Mehrspieler"}, *te[NPAGE] = {"Z-Vita", "Settings", "Buttons", "Medals", "Update history", "About Z-Vita", "Multiplayer"};
     { const char *tt = z_de() ? td[page] : te[page]; text(480 - width(tt, 1.4f) / 2, Y0 + 14, 1.4f, WH, tt); } char b[200]; const char *n = "", *help = "", *foot;
     if (page == P_MED) snprintf(b, sizeof b, "%d / %d", mcount(), NM); else snprintf(b, sizeof b, T("Version %s", "Version %s"), Z_VERSION);
     if (page == P_MED && resets) snprintf(b, sizeof b, "%d / %d   ●%d", mcount(), NM, resets);
     right(X0 + W0 - 26, Y0 + 18, .86f, YE, b);
     int s = sel[page]; rowy = Y0 + 66; foot = T("○ Zurück", "○ Back");
     if (page == P_MAIN) {
-        rowh = 60; vis = 6; static const char *d[] = {"Weiterspielen", "Medaillen", "Einstellungen", "Tastenbelegung", "Update-Verlauf", "Über Z-Vita"}, *e[] = {"Continue", "Medals", "Settings", "Buttons", "Update history", "About Z-Vita"};
-        snprintf(b, sizeof b, "%d / %d", mcount(), NM); for (int k = 0; k < 6; k++) { char q[80]; snprintf(q, sizeof q, k == 1 ? "%s  %s" : "%s", z_de() ? d[k] : e[k], b); float y = rowy + k * rowh; button(MX, y, MW, 50, k == s ? 2 : 0, 0); text(480 - width(q, MZ) / 2, y + (50 - 27 * MZ) / 2, MZ, WH, q); }
+        rowh = 52; vis = 7; static const char *d[] = {"Weiterspielen", "Mehrspieler", "Medaillen", "Einstellungen", "Tastenbelegung", "Update-Verlauf", "Über Z-Vita"}, *e[] = {"Continue", "Multiplayer", "Medals", "Settings", "Buttons", "Update history", "About Z-Vita"};
+        snprintf(b, sizeof b, "%d / %d", mcount(), NM); for (int k = 0; k < 7; k++) { char q[80]; snprintf(q, sizeof q, k == 2 ? "%s  %s" : "%s", z_de() ? d[k] : e[k], b); float y = rowy + k * rowh; button(MX, y, MW, 45, k == s ? 2 : 0, 0); text(480 - width(q, MZ) / 2, y + (45 - 27 * MZ) / 2, MZ, WH, q); }
         help = T("Dieses Menü öffnet sich jederzeit mit START + SELECT", "START + SELECT opens this menu at any time"); foot = T("○ Zurück", "○ Back");
     } else if (page == P_SET) {
         rowh = 31; vis = NSET; for (int k = 0; k < NSET; k++) { char v[60]; setrow(k, &n, v); row(k, rowy + k * rowh, n, v, k == s, k != 11); }
@@ -256,6 +267,25 @@ static void draw(void) {
         }
         box(X0 + W0 - 11, rowy + 356.f * scroll / NM, 5, 356.f * vis / NM, OR, 1);
         help = armed ? T("Alle Medaillen löschen? Noch einmal △", "Delete all medals? Press △ again") : mcount() == NM ? T("100 %! △ setzt die Medaillen zurück (+1 Zeichen)", "100%! △ resets the medals (+1 mark)") : "";
+    } else if (page == P_NET) {
+        int l[12], c = nlist(l), v = vn_state(); rowh = 44; vis = c; static const char *mn[] = {"Ad-hoc", "", "Internet"}; float y = rowy + (c ? c * rowh + 14 : 6);
+        for (int k = 0; k < c; k++) { char q[60]; const char *t = "", *w = "×"; switch (l[k]) {
+            case N_MODE: t = T("Verbindung", "Connection"); w = vn_mode == 1 ? T("Gleiches WLAN", "Same Wi-Fi") : mn[vn_mode]; break; case N_HOST: t = T("Spiel eröffnen", "Host a game"); break;
+            case N_FIND: t = vn_mode == 2 ? T("Mit Code beitreten", "Join with a code") : T("Spiel suchen", "Find a game"); break; case N_CODE: t = T("Code des Mitspielers eingeben", "Enter the other player's code"); break;
+            case N_STOP: t = z_mp ? T("Mehrspielerpartie verlassen", "Leave the multiplayer game") : T("Abbrechen", "Cancel"); break; default: snprintf(q, sizeof q, T("Beitreten: %s", "Join: %s"), vn_host_name(l[k] - N_J0)); t = q; }
+            row(k, rowy + k * rowh, t, w, k == s, l[k] == N_MODE); }
+        if (lev || z_mp) { y = wrap(X0 + 26, y, W0 - 52, .9f, WH, z_mp ? T("Eine Mehrspielerpartie läuft. Solange dieses Menü offen ist, wartet auch der Mitspieler.", "A multiplayer game is running. The other player has to wait while this menu is open.") : T("Der Mehrspieler wird aus dem Hauptmenü gestartet.", "Multiplayer is started from the main menu.")); }
+        else {
+            const char *m = v == VN_HOST ? T("Warte auf den Mitspieler ...", "Waiting for the other player ...") : v == VN_SEARCH ? (vn_hosts() ? T("Spiel gefunden.", "Game found.") : T("Suche nach Spielen ...", "Looking for games ...")) : v == VN_JOIN ? T("Verbinde ...", "Connecting ...") : 0;
+            if (m) y = wrap(X0 + 26, y, W0 - 52, 1, YE, m) + 6; if (nerr && !m) y = wrap(X0 + 26, y, W0 - 52, .9f, OR, nerr == 2 ? T("Der Code ist ungültig.", "The code is not valid.") : vn_mode ? T("Keine Verbindung. Ist die Vita mit dem WLAN verbunden?", "No connection. Is the Vita connected to Wi-Fi?") : T("Ad-hoc wurde nicht gestartet.", "Ad-hoc was not started.")) + 6;
+            if (vn_lost() && !m && !nerr) y = wrap(X0 + 26, y, W0 - 52, .9f, OR, T("Die Verbindung zum Mitspieler ist abgebrochen.", "The connection to the other player was lost.")) + 6;
+            if (vn_mode == 2 && v != VN_OFF && *vn_code()) { snprintf(b, sizeof b, T("Dein Code: %s", "Your code: %s"), vn_code()); text(X0 + 26, y, 1.3f, WH, b); y += 42;
+                y = wrap(X0 + 26, y, W0 - 52, .8f, GR2, vn_port_open() ? T("Router-Port offen: Der Mitspieler braucht nur diesen Code.", "Router port open: the other player only needs this code.") : T("Router-Port zu: Tauscht die Codes aus, der Gast tritt bei und der Host gibt zusätzlich den Code des Gastes ein.", "Router port closed: exchange codes, the guest joins and the host also enters the guest's code.")) + 6;
+                if (vn_nat_sym()) y = wrap(X0 + 26, y, W0 - 52, .8f, OR, T("Dieser Anschluss (z. B. Mobilfunk) erlaubt oft keine direkte Verbindung.", "This connection (e.g. mobile) often does not allow a direct link.")) + 6; }
+            if (v == VN_OFF) wrap(X0 + 26, y, W0 - 52, .8f, GR2, vn_mode == 0 ? T("Zwei Vitas direkt verbinden, ohne Router. Eine eröffnet, die andere sucht. Auf beiden müssen Z-Vita und die Spieldateien sein.", "Connects two Vitas directly, without a router. One hosts, the other searches. Both need Z-Vita and the game files.")
+                : vn_mode == 1 ? T("Beide Vitas sind im selben WLAN. Eine eröffnet, die andere sucht.", "Both Vitas are in the same Wi-Fi. One hosts, the other searches.") : T("Direkte Verbindung über das Internet ohne Server und ohne Konto. Der Host gibt seinen Code weiter. Der Code enthält deine Internet-Adresse: nur an Mitspieler geben.", "Direct connection over the Internet, no server, no account. The host passes on a code. The code contains your Internet address: only give it to the person you play with."));
+        }
+        foot = T("× Auswählen   ○ Zurück", "× Select   ○ Back");
     } else if (page == P_HIST) {
         snprintf(b, sizeof b, T("Installiert: Version %s   ·   erstellt von Paxrisen", "Installed: version %s   ·   created by Paxrisen"), Z_VERSION); text(X0 + 26, rowy, .86f, OR, b); float y = rowy + 34; rowh = 1000;
         for (int k = scroll; k < NH; k++) {
@@ -273,10 +303,16 @@ static void draw(void) {
     float fy = Y0 + H0 - 27; if (page == P_MAIN) fy -= 8; text(X0 + 22, fy, .82f, page == P_MAIN ? OR : WH, help); float hw = width(help, .82f), fw = width(foot, .82f); if (hw + fw < W0 - 60) right(X0 + W0 - 22, fy, .82f, GR2, foot);
     z_ovl_end();
 }
+static void busy(void) { draw(); z_ovl_begin(); font(); box(300, 240, 360, 60, DK, .95f); frame(300, 240, 360, 60, OR, 1); const char *t = T("Einen Moment ...", "One moment ..."); text(480 - width(t, 1) / 2, 257, 1, WH, t); z_ovl_end(); plat_present(); }
 static void go(int p) { page = p; armed = 0; scroll = 0; if (p != P_MAIN) sel[p] = 0; }
 /* Taste/Touch auf Zeile s. d: -1/+1 aendern, 0 bestaetigen. Rueckgabe 1: Menue schliessen */
 static int act(int s, int d) {
-    if (page == P_MAIN) { if (d) return 0; if (s == 0) return 1; static const int to[] = {0, P_MED, P_SET, P_KEYS, P_HIST, P_ABOUT}; go(to[s]); return 0; }
+    if (page == P_MAIN) { if (d) return 0; if (s == 0) return 1; static const int to[] = {0, P_NET, P_MED, P_SET, P_KEYS, P_HIST, P_ABOUT}; go(to[s]); return 0; }
+    if (page == P_NET) {
+        int l[12], n = nlist(l), a = s < n ? l[s] : -1; if (a < 0) return 0; if (a == N_MODE) { vn_mode = cyc(vn_mode, d ? d : 1, 3); nerr = 0; return 0; } if (d) return 0; nerr = 0; busy();
+        if (a == N_HOST) nerr = !vn_host(); else if (a == N_FIND) { if (!vn_search()) nerr = 1; else if (vn_mode == 2) { int r = vn_enter_code(); if (r < 0) nerr = 2; } } else if (a == N_CODE) { if (vn_enter_code() < 0) nerr = 2; } else if (a == N_STOP) { vn_stop(); if (z_mp) return 1; } else vn_join(a - N_J0);
+        sel[P_NET] = 0; return 0;
+    }
     if ((page == P_SET && s == 11) || (page == P_KEYS && s == 8)) { if (d) return 0; if (!armed) { armed = 1; return 0; } armed = 0; z_cfg_default(page == P_KEYS, page == P_SET); if (page == P_SET) { z_ui_on = 1; z_zoom_i = 0; } return 0; }
     if (page == P_SET) change(s, d ? d : 1); else if (page == P_KEYS) zcfg.key[s] = cyc(zcfg.key[s], d ? d : 1, NAC);
     return 0;
@@ -288,17 +324,18 @@ void z_menu_run(int inlevel) {
         ZPad p; plat_pad(&p); u32 b = p.b, now = plat_real_ms();
         if (p.ly < -.6f) b |= 1u << K_UP; if (p.ly > .6f) b |= 1u << K_DOWN; if (p.lx < -.6f) b |= 1u << K_LEFT; if (p.lx > .6f) b |= 1u << K_RIGHT;
         u32 dn = b & ~old, dir = b & 0xf00; if (b != old) rep = now + 380; else if (dir && now > rep) { dn |= dir; rep = now + (page == P_KEYS || dir & 0xc00 ? 130 : 90); } old = b;
-        int n = rows(), *s = &sel[page], ud = (int)(dn >> K_DOWN & 1) - (int)(dn >> K_UP & 1), lr = (int)(dn >> K_RIGHT & 1) - (int)(dn >> K_LEFT & 1);
+        int n = rows(), *s = &sel[page]; if (n && *s >= n) *s = n - 1; if (page == P_NET && !lev && !z_mp && vn_state() == VN_CONN) { z_mp_start(); break; }
+        int ud = (int)(dn >> K_DOWN & 1) - (int)(dn >> K_UP & 1), lr = (int)(dn >> K_RIGHT & 1) - (int)(dn >> K_LEFT & 1);
         if (dn & ~(1u << K_TR | 1u << K_X)) armed = 0;
         if (ud) { if (n) *s = cyc(*s, ud, n); else if (page == P_HIST) scroll = clamp(scroll + ud, 0, NH - 1); }
         if (lr) quit |= act(*s, lr);
         if (dn >> K_X & 1) quit |= act(*s, 0);
-        else if (dn >> K_O & 1) { if (page == P_MAIN) quit = 1; else go(P_MAIN); }
+        else if (dn >> K_O & 1) { if (page == P_NET && !z_mp) { vn_stop(); nerr = 0; } if (page == P_MAIN) quit = 1; else go(P_MAIN); }
         else if (dn >> K_START & 1) quit = 1;
         else if ((dn >> K_TR & 1) && page == P_MED && mcount() == NM) { if (!armed) armed = 1; else { armed = 0; memset(have, 0, sizeof have); resets++; orders = wins = streak = 0; msave(); } }
         if (p.touch && !ot) {
             float x = p.tx / 2.f, y = p.ty / 2.f; if (x < X0 || x > X0 + W0 || y < Y0 || y > Y0 + H0) { if (page == P_MAIN) quit = 1; else go(P_MAIN); }
-            else if (n && y >= rowy && y < rowy + vis * rowh && (page != P_MAIN || (x >= MX && x < MX + MW))) { int k = (int)((y - rowy) / rowh) + (page == P_MED ? scroll : 0); if (k < n) { *s = k; quit |= act(k, page == P_SET || page == P_KEYS ? (x < X0 + W0 * .8f ? 0 : x < X0 + W0 * .86f ? -1 : 1) : 0); } }
+            else if (n && y >= rowy && y < rowy + vis * rowh && (page != P_MAIN || (x >= MX && x < MX + MW))) { int k = (int)((y - rowy) / rowh) + (page == P_MED ? scroll : 0); if (k < n) { *s = k; quit |= act(k, page == P_SET || page == P_KEYS || (page == P_NET && !k && vn_state() == VN_OFF) ? (x < X0 + W0 * .8f ? 0 : x < X0 + W0 * .86f ? -1 : 1) : 0); } }
             else if (y > Y0 + H0 - 40) { if (page == P_MAIN) quit = 1; else go(P_MAIN); }
         }
         ot = p.touch; draw(); plat_present();

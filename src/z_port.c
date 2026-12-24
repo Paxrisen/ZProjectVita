@@ -1,7 +1,8 @@
 /* Eigene Zusaetze zum Spiel: Zoom im Level, Umschalten der Oberflaeche, Einstellungen, Einheit bleibt ausgewaehlt.
  * Das Spiel rechnet mit einer "Szenenbreite" = min(Fensterbreite, 1500) (double bei 0x475dd0, nur von 0x46bc20 benutzt).
  * Sichtbar sind Szenenbreite * 2/3 Grafikpunkte. 1440 -> 960 Punkte = pixelgenau auf der Vita. */
-#include "z_port.h"
+#include "z_net.h"
+#include <stdlib.h>
 #define W16(a) (*(s16 *)P(IMG + (a)))
 static const float step[] = {1, 1.25f, 1.5f, 2};
 #define NS 4
@@ -51,7 +52,7 @@ void z_port_frame(void) {
     int now = zst.elx > 300, was = inlevel, r0 = z_ui_ready(), z0 = z_zoom_i; inlevel = now; z_in_main = mainseen; mainseen = 0;
     if (z_want_menu) { z_want_menu = 0; z_menu_run(now); }
     if (z_want_ui) { z_want_ui = 0; if (now) { z_ui_on ^= 1; cfg(1); z_log("Oberflaeche: %s", z_ui_on ? "Original" : "Modern"); } }
-    z_ui_frame(now); z_medal_frame(now);
+    z_ui_frame(now); if (!M8(IMG + 0x222dc4)) z_medal_frame(now); z_mp_frame(now);
     if (now != was) apply(0); else if (now && (z_ui_ready() != r0 || z_zoom_i != z0)) apply(1);
     if (z_want_zoom) { z_zoom_step(z_want_zoom); z_want_zoom = 0; }
     memset(&zst, 0, sizeof zst);
@@ -69,7 +70,7 @@ static int order;
 static void ordered(void (*fn)(void)) {
     int id = W16(0x222d1a), a = W16(0x233914), c = M8(IMG + 0x222dd4); u32 u = IMG + 0x1e3008 + id * 0xC0, sq = IMG + 0x20ec09 + 72 * M8(u + 0x5f), bit = M8(sq) & 2;
     order++; fn(); order--; if (order || !id || W16(0x222d1a)) return;
-    z_medal_order();
+    if (!M8(IMG + 0x222dc4)) z_medal_order();
     if ((zcfg.keep || z_keep_held) && (M8(u + 0x31) & 4)) { W16(0x222d1a) = id; W16(0x233914) = a; M8(IMG + 0x222dd4) = c; if ((s8)M8(u + 0x5e) <= 0) M8(sq) |= bit; }
 }
 void f_4416b0(void) { ordered(o_4416b0); }
@@ -77,8 +78,17 @@ void f_441940(void) { ordered(o_441940); }
 void f_441bf0(void) { ordered(o_441bf0); }
 void f_441d80(void) { ordered(o_441d80); }
 void f_441f50(void) { ordered(o_441f50); }
-/* dann waehlt die rechte Maustaste ab */
-void z_keep_click(int btn) { if (btn == 3 && zcfg.keep && inlevel && W16(0x222d1a)) { CPU s = cpu; z_guest_call(IMG + 0x396a0, 0, 0); cpu = s; } }
+/* Abwaehlen: kurzer Klick mit der rechten Maustaste waehlt immer ab (im Original geht das nicht, ein Geschuetz bleibt gewaehlt, bis man
+ * etwas anderes anklickt). Ein gewaehltes Geschuetz laesst sich auch durch erneutes Anklicken abwaehlen: Rueckgabe 1 = Klick verbraucht. */
+static void deselect(void) { CPU s = cpu; z_guest_call(IMG + 0x396a0, 0, 0); cpu = s; }
+int z_desel_click(int down, int btn, int x, int y) {
+    static int rx, ry, eat; static u32 rt; int id = W16(0x222d1a);
+    if (!down) { if (btn == 1 && eat) { eat = 0; return 1; } if (btn == 3 && inlevel && id && abs(x - rx) < 24 && abs(y - ry) < 24 && plat_real_ms() - rt < 500) deselect(); return 0; }
+    if (btn == 3) { rx = x; ry = y; rt = plat_real_ms(); return 0; }
+    u32 u = IMG + 0x1e3008 + id * 0xC0; eat = 0; if (btn != 1 || !inlevel || !id || M8(u + 0x7c) != 2) return 0;
+    int wx = W16(0x222cb8) + x * W16(0x98c24) / Z_VW, wy = W16(0x222cba) + y * W16(0x98c20) / z_gh, dx = wx - (s16)M16(u + 0x2c) - 16, dy = wy - (s16)M16(u + 0x2e) - 16;
+    if (abs(dx) > 18 || abs(dy) > 18) return 0; deselect(); return eat = 1;
+}
 /* Levelende. [0x622ddc] = Verlierer + 1, [0x622dc2] = Spieler, [0x622c7a] = Level (wird bei Sieg erhoeht) */
 void f_437170(void) {
     int flag = M8(IMG + 0x18592a), lost = (s8)M8(IMG + 0x222ddc) == (s8)M8(IMG + 0x222dc2) + 1, lv = W16(0x222c7a);

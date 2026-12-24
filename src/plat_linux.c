@@ -1,7 +1,7 @@
 /* Testlauf ohne Bildschirm: Mesa-Software, simulierte Uhr, Eingaben per Z_SCRIPT, Bilder als PPM.
  * Z_SCRIPT="bild:aktion;..."  aktion: c,x,y (Klick) r,x,y (Rechtsklick) m,x,y (Maus) k,code (Taste) s,datei (Bild) q (Ende); x,y in 960x544 */
 #define _GNU_SOURCE
-#include "z_port.h"
+#include "z_net.h"
 #include <stdlib.h>
 #include <signal.h>
 #include <sys/time.h>
@@ -35,6 +35,21 @@ static void shot(const char *n) {
     for (int y = plat_h - 1; y >= 0; y--) for (int x = 0; x < plat_w; x++) fwrite(b + (y * plat_w + x) * 4, 1, 3, f);
     fclose(f);
 }
+/* Mehrspieler-Test: Z_NET=eigener Port,Port der Gegenstelle[,Verlust in %] auf 127.0.0.1 */
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+static int us = -1, nloss, host, nst, nlost; int vn_mode = 1; static struct sockaddr_in npeer;
+static void net_open(void) { int a = 0, b = 0; char *e = getenv("Z_NET"); if (us >= 0 || !e) return; sscanf(e, "%d,%d,%d", &a, &b, &nloss); us = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+    struct sockaddr_in m = {.sin_family = AF_INET, .sin_port = htons(a), .sin_addr.s_addr = inet_addr("127.0.0.1")}; if (bind(us, (void *)&m, sizeof m)) z_log("bind geht nicht"); npeer = m; npeer.sin_port = htons(b); srand48(a); host = a < b; }
+int plat_net_send(const void *b, int n) { net_open(); if (drand48() * 100 < nloss) return n; return sendto(us, b, n, 0, (void *)&npeer, sizeof npeer); }
+int plat_net_recv(void *b, int max) { net_open(); int r = recv(us, b, max, 0); return r < 0 ? 0 : r; }
+/* Verbindung im Test: Z_NET gesetzt = Gegenstelle ist sofort da; weg, wenn 8 s nichts kommt */
+static u32 heard; static int peek(void) { char c; return recv(us, &c, 1, MSG_PEEK) >= 0; }
+int vn_state(void) { if (nst == VN_CONN) { u32 t = plat_real_ms(); if (peek() || !heard) heard = t; else if (t - heard > 8000) { nst = 0; nlost = 1; } } return nst; }
+int vn_is_host(void) { return host; } int vn_lost(void) { return nlost; } const char *vn_peer(void) { return "Partner"; } const char *vn_code(void) { return vn_mode == 2 ? "ABCD-EFGH-JKL" : ""; } int vn_port_open(void) { return 0; } int vn_nat_sym(void) { return 0; }
+int vn_hosts(void) { return nst == VN_SEARCH ? 2 : 0; } const char *vn_host_name(int i) { return i ? "VitaZwei" : "Paxrisen"; } int vn_prepare(void) { return 1; } int vn_host(void) { nst = VN_HOST; return 1; } int vn_search(void) { nst = vn_mode == 2 ? VN_OFF : VN_SEARCH; return 1; } void vn_join(int i) { (void)i; nst = VN_JOIN; }
+int vn_enter_code(void) { nst = VN_JOIN; return 1; } void vn_stop(void) { nst = 0; nlost = 0; }
 static struct { int t, x, y, b, sc, at; } later[64]; static int nl;
 static ZPad pad; static int padoff;
 void plat_pad(ZPad *p) { *p = pad; }
@@ -47,6 +62,7 @@ void plat_present(void) {
 #ifdef Z_TRACE_SEQ
     { extern int z_seq, z_bt; z_bt = getenv("Z_BT") && atoi(getenv("Z_BT")) == frame + 1; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
 #endif
+    if (us >= 0) { glFinish(); usleep(3000); }      /* beide Programme etwa gleich schnell */
     if (padoff && frame >= padoff) { memset(&pad, 0, sizeof pad); padoff = 0; }
     if (getenv("Z_VID") && MF(IMG + 0x9ccf4) < 13) fprintf(stderr, "V %d uhr %u bild %d\n", frame, clk, M32(IMG + 0x2825a4));
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);
@@ -62,7 +78,8 @@ void plat_present(void) {
             else if (a == 'w') { unsigned ad, v; sscanf(p + n, ",%x,%x", &ad, &v); M32(IMG + ad - 0x400000) = v; }   /* Speicher setzen */
             else if (a == 'b') { int d = 2; sscanf(p + n, ",%x,%d", &pad.b, &d); padoff = frame + d; }      /* Vita-Tasten (Maske) fuer d Bilder */
             else if (a == 't') { sscanf(p + n, ",%d,%d", &x, &y); pad.touch = 1; pad.tx = x * 2; pad.ty = y * 2; padoff = frame + 2; }
-            else if (a == 'u') z_want_ui = 1;
+            else if (a == 'n') { net_open(); nst = VN_CONN; heard = 0; z_mp_start(); }      /* Mehrspieler starten (im Hauptmenue) */
+else if (a == 'u') z_want_ui = 1;
             else if (a == 'z') { sscanf(p + n, ",%d", &x); z_zoom_step(x); }
             else if (a == 'v') { fprintf(stderr, "v%d:", frame); for (u32 q = 0x222cb0; q < 0x222d20; q += 2) fprintf(stderr, " %d", *(s16 *)P(IMG + q)); fprintf(stderr, "\n"); }
             else if (a == 'h') { sscanf(p + n, ",%199[^;]", nm); FILE *f = fopen(nm, "wb"); fwrite((void *)P(IMG + 0x77000), 1, 0x20c400, f); fclose(f); }
@@ -76,6 +93,11 @@ void plat_present(void) {
         }
         p = strchr(p, ';'); if (p) p++;
     }
+    /* Z_GLEICH=1: Mehrspieler, je Spielschritt eine Pruefsumme ueber alle Einheiten (Ort, Art, Zustand, Gesundheit) */
+    { static int on = -1, lt = -1; static u64 lh; if (on < 0) on = getenv("Z_GLEICH") != 0; if (on && M8(IMG + 0x222dc4)) { int t = M32(IMG + 0x281018); u64 h = 1469598103934665603ull; for (int u = 0; u < 400; u++) { const u8 *q = (const u8 *)P(IMG + 0x1e3008 + u * 0xC0); static const u8 of[] = {0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x35}; for (int k = 0; k < 7; k++) h = (h ^ q[of[k]]) * 1099511628211ull; }
+      if (t != lt && lt >= 0) fprintf(stderr, "GL %d %016llx\n", lt, (unsigned long long)lh); lt = t; lh = h; } }
+    /* Z_MPENDE=n: in Spielschritt n Rot gewinnen lassen (auf beiden Seiten gleich) */
+    { static int n = -1; if (n < 0) n = getenv("Z_MPENDE") ? atoi(getenv("Z_MPENDE")) : 0; if (n && M8(IMG + 0x222dc4) && (int)M32(IMG + 0x281018) == n) { n = 0; CPU sv = cpu; cpu.ecx = 0; z_guest_call(IMG + 0x228f0, 0, 0); cpu = sv; } }
     /* Z_PRUEF=n: alle n Bilder Pruefsumme ueber alle Spieldaten (Vergleich mit build/z_original) */
     { static int n = -1; if (n < 0) n = getenv("Z_PRUEF") ? atoi(getenv("Z_PRUEF")) : 0; if (n && frame % n == 0) { u64 h = 14695981039346656037ull; const u64 *q = (const u64 *)P(IMG + 0x77000); for (int k = 0; k < 0x20c400 / 8; k++) h = (h ^ q[k]) * 1099511628211ull; fprintf(stderr, "PRUEF %d lv %d %016llx\n", frame, *(s16 *)P(IMG + 0x222c7a), (unsigned long long)h); } }
     /* Z_KETTE=bildmuster: ganze Kampagne durchlaufen. Je Level Z_LEVELBILDER Bilder spielen (mit Zufallsklicks), Bildschirmfoto, Sieg ausloesen, weiterklicken */

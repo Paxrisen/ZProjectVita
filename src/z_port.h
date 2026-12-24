@@ -5,7 +5,7 @@
 enum { K_X, K_O, K_SQ, K_TR, K_L, K_R, K_SEL, K_START, K_UP, K_DOWN, K_LEFT, K_RIGHT };   /* Vita-Tasten */
 enum { AC_NONE, AC_LEFT, AC_RIGHT, AC_ZOOMIN, AC_ZOOMOUT, AC_ZOOM, AC_UI, AC_PAUSE, AC_MENU, AC_SLOW, AC_KEEP, AC_ROB, AC_VEH, AC_GUN, AC_BLD, AC_ALARM, NAC };
 typedef struct { int keep, skipintro, cspeed, rstick, dpad, swap, mus, sfx, lang, key[8]; } ZCfg;
-extern ZCfg zcfg; void z_cfg_default(int keys, int rest); void z_cfg_save(void); void z_port_init(void); void z_keep_click(int btn);
+extern ZCfg zcfg; void z_cfg_default(int keys, int rest); void z_cfg_save(void); void z_port_init(void); int z_desel_click(int down, int btn, int x, int y);
 typedef struct { u32 b; float lx, ly, rx, ry; int touch, tx, ty; } ZPad;      /* Sticks -1..1, Touch in Z_VW x Z_VH */
 void plat_pad(ZPad *p);          /* aktueller Zustand */
 void plat_present(void);         /* Bild zeigen (ohne Zeiger) */

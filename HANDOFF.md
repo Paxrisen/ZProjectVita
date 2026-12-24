@@ -54,7 +54,8 @@ Der dortige Übersetzer kann kein SSE, Z braucht es. Deshalb neuer Übersetzer a
 |---|---|
 | `src/z_core.c` | `Z.exe` laden (nur Daten, nur der Dateikopf wird geprüft), Zeiger anpassen, indirekte Aufrufe, Start (Konstruktoren, WinMain 0x46daa0) |
 | `src/z_libc.c` | MSVCR110/KERNEL32: printf, Dateien, Zufall (wie MSVC), Sortieren, Zeit |
-| `src/z_sdl.c` | SDL2, eigener Mischer (44100 Hz stereo, Musik per vorbisfile), Netzwerk als Attrappe |
+| `src/z_sdl.c` | SDL2, eigener Mischer (44100 Hz stereo, Musik per vorbisfile), |
+| `src/z_net.c`, `src/z_vnet.c` | Mehrspieler: Anbindung ans Spiel / Verbindung auf der Vita, siehe `docs/MEHRSPIELER.md` |
 | `src/z_gl.c` | OpenGL, Umrechnung 1920x1088 -> 960x544, eigener Mauszeiger |
 | `src/plat_vita.c` / `src/plat_linux.c` | Eingabe, Bild, Ton / Testlauf ohne Bildschirm |
 
@@ -91,7 +92,6 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
 - v0.4 auf der Vita: läuft mit 17 Bildern/s; umschaltbare Original-Oberfläche 1996, Einzelheiten in `docs/ORIGINAL_UI.md`.
 - Nicht geprüft: Level ab 2, Fabriken/Fahrzeuge im Original-Modus, Niederlage.
 - Bekannt: fehlt eine Sprachdatei (`*.lproj`), stürzt das Spiel beim Sprachwechsel ab (Originalverhalten).
-- Mehrspieler ist abgeschaltet.
 
 - v0.5 auf der Vita: läuft, 16,9 Bilder/s, Menü und Medaillen ok, Einzelheiten in `docs/VITA_MENUE.md`: Vita-Menü, Medaillen, Update-Verlauf, Tastenbelegung, Lautstärken,
   Intro überspringen, Auswahl behalten, schnelleres Laden. Linux: alle Menüseiten, Sieg und Niederlage (künstlich ausgelöst), 4 Zufallsläufe je 5000 Bilder.
@@ -115,3 +115,7 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
 - Spielverhalten gegen den originalen Maschinencode geprüft (alle 20 Level gleich): `docs/VERGLEICH_ORIGINAL.md`.
 
 **Nächster Schritt:** Nutzer testet den Patcher unter Windows und die damit gebaute VPK. Danach auf Wunsch GitHub-Release (nur Patcher-ZIP, KI-Hinweis im Text).
+
+- **v1.1** (24.12.2026, **Test auf der Vita steht aus**): Mehrspieler für zwei Vitas (`docs/MEHRSPIELER.md`); Abwählen mit kurzem Rechtsklick, Geschütz auch durch
+  erneutes Anklicken (im Original bleibt ein Geschütz gewählt, bis man etwas anderes anklickt). Kampagnenvergleich mit dem Original: 284 von 284 gleich.
+- Nächster Schritt: Rückmeldung zum Mehrspieler auf zwei Vitas (Ad-hoc zuerst, dann WLAN, dann Internet), `z-vita.log` von beiden ansehen. Patcher-Test unter Windows steht noch aus.

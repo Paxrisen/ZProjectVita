@@ -54,7 +54,9 @@ def dec(a):
 
 # Diese Funktionen ersetzt src/z_ui.c (f_xxx); das Original heisst dann o_xxx
 HOOK = {0x46ade0, 0x468fc0, 0x469450, 0x46a1a0, 0x4688b0, 0x46a3c0, 0x4662a0, 0x4666c0, 0x465cb0,
-        0x427310, 0x4416b0, 0x441940, 0x441bf0, 0x441d80, 0x441f50, 0x437170, 0x4318f0, 0x46f6d0}
+        0x427310, 0x4416b0, 0x441940, 0x441bf0, 0x441d80, 0x441f50, 0x437170, 0x4318f0, 0x46f6d0, 0x46c030}
+# Zahlen im Spielcode, die eine eigene Variable ersetzt: Befehlsverzoegerung im Mehrspieler (Original 20 Schritte)
+IMMVAR = {0x45ec0d: 'z_delay', 0x46c725: 'z_delay'}
 STOP = {'ret', 'int3', 'hlt', 'ud2'}
 tabstart = set()
 def table(t):
@@ -241,6 +243,7 @@ class Fn:
             return n if z == 4 else '(%s)(%s%s)' % (UT[z], n, '>>8' if sh else '')
         if o.type == X.X86_OP_IMM:
             v = o.imm & 0xffffffff
+            if i.a in IMMVAR and not BLK and '--ohne-haken' not in sys.argv: return '(%s)' % IMMVAR[i.a]
             if i.rimm: return '(IMG+0x%xu)' % (v - B)
             z = sz or o.size
             return '0x%xu' % (v & ((1 << (8 * z)) - 1) if z < 4 else v)

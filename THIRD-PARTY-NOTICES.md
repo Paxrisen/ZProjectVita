@@ -18,3 +18,5 @@ for example with a modified vitaGL. The complete source of the project is in thi
 Downloaded by the patcher at runtime, not bundled: Python embeddable package (PSF License), VitaSDK for Windows (various free licenses).
 
 Z is a trademark of its respective owners. This repository and the patcher contain no game data and no game code.
+
+- Multiplayer connection (`src/z_vnet.c`): taken from RAP-Vita (Paxrisen). VitAdhoc (GPL-2.0) served as a reference for the ad-hoc setup. Public STUN servers (Google, Cloudflare, Nextcloud) are used for the Internet mode.

@@ -1,5 +1,5 @@
 /* Ersatz fuer SDL2, SDL2_mixer (eigener Mischer) und WS2_32 */
-#include "z_port.h"
+#include "z_net.h"
 #include <stdlib.h>
 #ifdef __vita__
 #include <vorbis/vorbisfile.h>
@@ -44,9 +44,9 @@ void imp_SDL_GetTicks(void) {
 }
 u32 z_hold;
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
-    ZEvent e; u32 p = A(0); if (z_hold && plat_real_ms() - z_hold > 250) z_hold = 0;
+    ZEvent e; u32 p = A(0); z_mp_idle(); if (z_hold && plat_real_ms() - z_hold > 250) z_hold = 0;
     do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e) || (e.type == 0x401 && e.btn == 1 && z_main_click(e.x, e.y)));
-    if (e.type == 0x401) z_keep_click(e.btn);
+    if ((e.type == 0x401 || e.type == 0x402) && z_desel_click(e.type == 0x401, e.btn, e.x, e.y * z_gh / Z_VH)) { RET(0); return; }
     if (e.type == 0x401 || e.type == 0x402) z_hold = plat_real_ms() | 1;      /* Position gilt, bis das Spiel den Klick verarbeitet hat */
     e.y = e.y * z_gh / Z_VH;
     if (p) { memset(PTR(p), 0, 56); M32(p) = e.type; M32(p + 4) = plat_ticks(); M32(p + 8) = 1;
@@ -121,7 +121,3 @@ void z_mix(s16 *o, int fr) {
         o[2 * i] = l > 32767 ? 32767 : l < -32768 ? -32768 : l; o[2 * i + 1] = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
     }
 }
-/* ---- Netzwerk: vorerst aus */
-void imp_WSAStartup(void) { RETS(-1, 2); } void imp_socket(void) { RETS(-1, 3); } void imp_bind(void) { RETS(-1, 3); } void imp_connect(void) { RETS(-1, 3); }
-void imp_send(void) { RETS(-1, 4); } void imp_recv(void) { RETS(-1, 4); } void imp_ioctlsocket(void) { RETS(-1, 3); } void imp_inet_addr(void) { RETS(-1, 1); }
-void imp_htons(void) { u32 v = A(0); RETS((v & 0xff) << 8 | (v >> 8 & 0xff), 1); }

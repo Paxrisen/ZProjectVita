@@ -5,19 +5,20 @@ Unofficial native PS Vita port of the PC game *Z* by The Bitmap Brothers (GOG ve
 
 > This project is made with AI (Claude). Paxrisen only contributed the ideas and tested on real hardware.
 
-Status: version 1.0. The patcher is still being tested on Windows, there is no public download yet.
+Status: version 1.1. The patcher is still being tested on Windows, there is no public download yet.
 
 ## Features
 - Runs natively at the original game speed, all 20 levels and videos
 - Original 1996 interface and modern interface, switchable at any time; four zoom steps
 - Vita menu (English/German), assignable buttons, sticks, D-pad and touch, 25 medals
+- Multiplayer for two Vitas (red against blue, five maps): ad-hoc, same Wi-Fi or Internet with a code. The game's own, disabled network mode is re-enabled
 
 ## How it works
 There is no ready-made VPK, because it would contain translated game code. The patcher translates **your own** `Z.exe` into native
 code on your PC and builds a VPK for your personal use. Do not share that VPK.
 
 1. Double-click `Z-Vita-Patcher.bat` and select your `Z.exe` (GOG version). Windows 10/11, 64-bit; Smart App Control must be off.
-2. Install `Z-Vita_1.0.vpk` with VitaShell. `libshacccg.suprx` is required on the Vita.
+2. Install `Z-Vita_1.1.vpk` with VitaShell. `libshacccg.suprx` is required on the Vita.
 3. Copy the complete game folder to `ux0:data/Z/`.
 
 Controls: left stick = pointer, Cross/L = left mouse button, Circle/R = right mouse button, right stick = scroll,

@@ -11,4 +11,4 @@ t+='const u32 z_hookrva[]={%s};const int z_nhooks=%d;\n'%(','.join('0x%x'%(int(a
 P
 F="-DZ_FIXED_IMG=0x31230000 -O2 -fno-strict-aliasing -fwrapv -w -Isrc -Igen -I$U/include"
 gcc $F -c build/uc/stubs.c -o build/uc/stubs.o; gcc $F -c tests/original/uc.c -o build/uc/uc.o
-gcc -no-pie -o build/z_original build/uc/*.o build/l/z_table.o build/l/z_{core,gl,input,libc,menu,png,port,sdl,ui}.o build/l/plat_linux.o -L"$U/lib" -l:libunicorn.so.2 -Wl,-rpath,"$U/lib" -l:libGL.so.1 -l:libEGL.so.1 -l:libvorbisfile.so.3 -l:libz.so.1 -lm
+gcc -no-pie -o build/z_original build/uc/*.o build/l/z_table.o build/l/z_{core,gl,input,libc,menu,net,png,port,sdl,ui}.o build/l/plat_linux.o -L"$U/lib" -l:libunicorn.so.2 -Wl,-rpath,"$U/lib" -l:libGL.so.1 -l:libEGL.so.1 -l:libvorbisfile.so.3 -l:libz.so.1 -lm

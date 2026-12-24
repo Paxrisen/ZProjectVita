@@ -1,4 +1,4 @@
-﻿Z-Vita Patcher 1.0
+﻿Z-Vita Patcher 1.1
 ==================
 
 DEUTSCH
@@ -30,7 +30,7 @@ Anleitung
 1. Doppelklick auf "Z-Vita-Patcher.bat" (oder Z.exe auf die .bat ziehen).
 2. Z.exe auswaehlen.
 3. Warten: Uebersetzen und Kompilieren dauern je nach PC 5-20 Minuten.
-4. "Z-Vita_1.0.vpk" liegt danach neben der .bat. Mit VitaShell installieren.
+4. "Z-Vita_1.1.vpk" liegt danach neben der .bat. Mit VitaShell installieren.
 5. Den kompletten Spielordner nach ux0:data/Z/ kopieren (falls noch nicht geschehen).
 
 Die erzeugte VPK enthaelt Code aus DEINER Z.exe: nur fuer dich, nicht weitergeben.
@@ -64,7 +64,7 @@ How to use
 1. Double-click "Z-Vita-Patcher.bat" (or drag Z.exe onto it).
 2. Select Z.exe.
 3. Wait: translating and compiling takes 5-20 minutes depending on your PC.
-4. "Z-Vita_1.0.vpk" is created next to the .bat. Install it with VitaShell.
+4. "Z-Vita_1.1.vpk" is created next to the .bat. Install it with VitaShell.
 5. Copy the complete game folder to ux0:data/Z/ (if not done yet).
 
 The resulting VPK contains code from YOUR Z.exe: personal use only, do not share.

@@ -10,7 +10,7 @@ typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t
 typedef int8_t s8; typedef int16_t s16; typedef int32_t s32; typedef int64_t s64;
 typedef union { float f[4]; double d[2]; u32 u[4]; s32 i[4]; u64 q[2]; } X;
 typedef struct { u32 eax, ecx, edx, ebx, esp, ebp, esi, edi, fs; X x[8]; } CPU;
-extern CPU cpu;
+extern CPU cpu; extern u32 z_delay;
 typedef void (*zfn)(void);
 
 #ifdef Z_FIXED_IMG
