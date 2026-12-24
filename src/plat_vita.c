@@ -1,5 +1,7 @@
 /* PS Vita: Start, Bild, Eingabe, Ton */
 #include "z_port.h"
+#include "z_chat.h"
+#include <psp2/audioin.h>
 #include <psp2/appmgr.h>
 #include <psp2/apputil.h>
 #include <psp2/audioout.h>
@@ -51,8 +53,8 @@ static void input(void) {
 static u32 idle; static u64 shown; static float sx = -1, sy; static int sc_;
 /* Wartezeit nutzen: Bild mit neuer Zeigerposition wiederholen */
 static void smooth(void) {
-    u64 n = sceKernelGetProcessTimeWide(); if (n - shown < 16000 || (z_cx == sx && z_cy == sy && z_showc == sc_)) return;
-    if (!z_gl_replay()) return;
+    u64 n = sceKernelGetProcessTimeWide(); static int dt; static u32 blink; if (n - shown < 16000 || (z_ovl_dirty == dt && (!z_kb_on || n / 400000 == blink) && z_cx == sx && z_cy == sy && z_showc == sc_)) return;
+    if (!z_gl_replay()) return; dt = z_ovl_dirty; blink = n / 400000;
     z_overlay(); if (z_showc) z_draw_cursor((int)z_cx, (int)z_cy);
     vglSwapBuffers(GL_FALSE); shown = n; sx = z_cx; sy = z_cy; sc_ = z_showc;
 }
@@ -90,6 +92,15 @@ void plat_audio_start(void) {
     if (mtx >= 0) return;
     mtx = sceKernelCreateMutex("z_ton", 0, 0, 0); SceUID t = sceKernelCreateThread("z_ton", audio, 0x10000100 - 20, 128 * 1024, 0, 0, 0);
     if (t >= 0) sceKernelStartThread(t, 0, 0); else z_log("Ton-Faden: %x", t);
+}
+/* ---- Mikrofon: erst beim ersten Einschalten geoeffnet, am Ende der Partie wieder frei */
+static int mic = -1; static SceUID mth = -1; static volatile int mrun;
+static int micth(SceSize a, void *b) { (void)a; (void)b; static s16 in[256] __attribute__((aligned(64))); while (mrun) { if (sceAudioInInput(mic, in) < 0) { sceKernelDelayThread(16000); continue; } z_mic_in(in, 256); } return 0; }
+int plat_mic(int on) {
+    if (on && mic >= 0) return 1;
+    if (!on) { if (mic < 0) return 0; mrun = 0; sceKernelWaitThreadEnd(mth, 0, 0); sceKernelDeleteThread(mth); sceAudioInReleasePort(mic); mic = mth = -1; return 0; }
+    mic = sceAudioInOpenPort(SCE_AUDIO_IN_PORT_TYPE_VOICE, 256, 16000, SCE_AUDIO_IN_PARAM_FORMAT_S16_MONO); z_log("Sprachchat: Mikrofon %08x", mic); if (mic < 0) return 0;
+    mrun = 1; mth = sceKernelCreateThread("z_mik", micth, 0x10000100 - 10, 0x4000, 0, 0, 0); if (mth < 0) { sceAudioInReleasePort(mic); mic = -1; return 0; } sceKernelStartThread(mth, 0, 0); return 1;
 }
 int main(void) {
     scePowerSetArmClockFrequency(444); scePowerSetBusClockFrequency(222); scePowerSetGpuClockFrequency(222); scePowerSetGpuXbarClockFrequency(166);

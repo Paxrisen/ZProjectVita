@@ -13,11 +13,11 @@ ZCfg zcfg;
 static const u8 defkey[8] = {AC_LEFT, AC_RIGHT, AC_ZOOMOUT, AC_ZOOMIN, AC_LEFT, AC_RIGHT, AC_UI, AC_PAUSE};
 void z_cfg_default(int keys, int rest) {
     if (keys) for (int k = 0; k < 8; k++) zcfg.key[k] = defkey[k];
-    if (rest) { zcfg.keep = zcfg.skipintro = zcfg.rstick = zcfg.dpad = zcfg.swap = zcfg.lang = 0; zcfg.cspeed = 100; zcfg.mus = zcfg.sfx = 10; }
+    if (rest) { zcfg.keep = zcfg.skipintro = zcfg.rstick = zcfg.dpad = zcfg.swap = zcfg.lang = 0; zcfg.cspeed = 100; zcfg.mus = zcfg.sfx = zcfg.voice = 10; }
 }
 static const struct { const char *n; int *v, lo, hi; } opt[] = {
     {"zoom", &z_zoom_i, 0, NS - 1}, {"original", &z_ui_on, 0, 1}, {"keep", &zcfg.keep, 0, 1}, {"skipintro", &zcfg.skipintro, 0, 1}, {"cspeed", &zcfg.cspeed, 40, 200},
-    {"rstick", &zcfg.rstick, 0, 2}, {"dpad", &zcfg.dpad, 0, 2}, {"swap", &zcfg.swap, 0, 1}, {"music", &zcfg.mus, 0, 10}, {"sound", &zcfg.sfx, 0, 10}, {"lang", &zcfg.lang, 0, 2},
+    {"rstick", &zcfg.rstick, 0, 2}, {"dpad", &zcfg.dpad, 0, 2}, {"swap", &zcfg.swap, 0, 1}, {"music", &zcfg.mus, 0, 10}, {"sound", &zcfg.sfx, 0, 10}, {"voice", &zcfg.voice, 0, 10}, {"lang", &zcfg.lang, 0, 2},
     {"cross", &zcfg.key[0], 0, NAC - 1}, {"circle", &zcfg.key[1], 0, NAC - 1}, {"square", &zcfg.key[2], 0, NAC - 1}, {"triangle", &zcfg.key[3], 0, NAC - 1},
     {"l", &zcfg.key[4], 0, NAC - 1}, {"r", &zcfg.key[5], 0, NAC - 1}, {"select", &zcfg.key[6], 0, NAC - 1}, {"start", &zcfg.key[7], 0, NAC - 1}};
 #define NOPT (int)(sizeof opt / sizeof *opt)

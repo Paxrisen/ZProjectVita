@@ -25,6 +25,15 @@
 - Verzögerung: `IMMVAR` in `recomp_z.py` ersetzt die 20 durch `z_delay`: 5 Schritte (0,3 s) lokal, 10 über das Internet. Muss auf beiden Seiten gleich sein.
 - Start nur aus dem Hauptmenü: Vita-Menü -> Mehrspieler. Der Host wählt die Karte. Medaillen zählen im Mehrspieler nicht.
 
+## Chat (`src/z_chat.c`)
+- Nichts hält das Spiel an: Fenster und Tastatur sind Einblendungen in `z_overlay`, die Eingabe wird in `z_input` abgezweigt. Ist die Tastatur offen, gehören ihr
+  Tasten, Steuerkreuz und linker Stick; rechter Stick (Karte) und Touch neben der Tastatur steuern weiter das Spiel.
+- Aufruf: SELECT+R Chat, SELECT+L Mikrofon, die zwei Knöpfe oben in der Mitte, Vita-Menü -> Mehrspieler oder eigene Tastenbelegung (auch "Sprechen (halten)").
+- Text: bis 60 Zeichen, eigenes Paket `PK_SIDE+SD_CHAT` mit Sitzung und Nummer, wird alle 300 ms wiederholt, bis `SD_ACK` kommt.
+- Sprache: Mikrofon 16 kHz -> 8 kHz mu-law, 256 Byte je 32 ms, Stille wird nicht gesendet, 0,11 s Vorrat beim Empfänger, Spielton wird dabei leiser.
+  Das Mikrofon wird erst beim ersten Einschalten geöffnet und am Ende der Partie geschlossen.
+- Test: `tests/chat/sprache.c` (Sprachweg mit schwankender Laufzeit und Verlust); im Linux-Programm liefert das Mikrofon einen 400-Hz-Ton.
+
 ## Test am PC
 Zwei Programme verbinden sich über 127.0.0.1: `Z_NET=35000,35001[,Verlust%]` und `Z_NET=35001,35000`, Skriptaktion `100:n` startet die Lobby.
 `Z_GLEICH=1` schreibt je Spielschritt eine Prüfsumme über alle Einheiten, `Z_MPENDE=n` lässt Rot in Schritt n gewinnen.

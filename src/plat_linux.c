@@ -2,6 +2,7 @@
  * Z_SCRIPT="bild:aktion;..."  aktion: c,x,y (Klick) r,x,y (Rechtsklick) m,x,y (Maus) k,code (Taste) s,datei (Bild) q (Ende); x,y in 960x544 */
 #define _GNU_SOURCE
 #include "z_net.h"
+#include "z_chat.h"
 #include <stdlib.h>
 #include <signal.h>
 #include <sys/time.h>
@@ -43,7 +44,10 @@ static int us = -1, nloss, host, nst, nlost; int vn_mode = 1; static struct sock
 static void net_open(void) { int a = 0, b = 0; char *e = getenv("Z_NET"); if (us >= 0 || !e) return; sscanf(e, "%d,%d,%d", &a, &b, &nloss); us = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
     struct sockaddr_in m = {.sin_family = AF_INET, .sin_port = htons(a), .sin_addr.s_addr = inet_addr("127.0.0.1")}; if (bind(us, (void *)&m, sizeof m)) z_log("bind geht nicht"); npeer = m; npeer.sin_port = htons(b); srand48(a); host = a < b; }
 int plat_net_send(const void *b, int n) { net_open(); if (drand48() * 100 < nloss) return n; return sendto(us, b, n, 0, (void *)&npeer, sizeof npeer); }
-int plat_net_recv(void *b, int max) { net_open(); int r = recv(us, b, max, 0); return r < 0 ? 0 : r; }
+void plat_side_send(int kind, const void *b, int n) { u8 q[600] = "SIDE"; q[4] = kind; memcpy(q + 5, b, n); if (us >= 0) plat_net_send(q, n + 5); }
+int plat_net_recv(void *b, int max) { net_open(); for (;;) { int r = recv(us, b, max, 0); if (r > 5 && !memcmp(b, "SIDE", 4)) { z_side_rx(((u8 *)b)[4], (u8 *)b + 5, r - 5); continue; } return r < 0 ? 0 : r; } }
+int plat_mic(int on) { return !on || !getenv("Z_KEINMIK"); }       /* Test: Mikrofon liefert einen 400-Hz-Ton */
+static void mic_frame(void) { static u32 n, l; u32 t = plat_real_ms(); if (!z_mic_on) { l = t; return; } while (t - l >= 16) { l += 16; s16 s[256]; for (int k = 0; k < 256; k++) s[k] = 8000 * sin((n++) * 2 * 3.14159265 * 400 / 16000); z_mic_in(s, 256); } }
 /* Verbindung im Test: Z_NET gesetzt = Gegenstelle ist sofort da; weg, wenn 8 s nichts kommt */
 static u32 heard; static int peek(void) { char c; return recv(us, &c, 1, MSG_PEEK) >= 0; }
 int vn_state(void) { if (nst == VN_CONN) { u32 t = plat_real_ms(); if (peek() || !heard) heard = t; else if (t - heard > 8000) { nst = 0; nlost = 1; } } return nst; }
@@ -62,7 +66,7 @@ void plat_present(void) {
 #ifdef Z_TRACE_SEQ
     { extern int z_seq, z_bt; z_bt = getenv("Z_BT") && atoi(getenv("Z_BT")) == frame + 1; z_seq = getenv("Z_SEQ") && atoi(getenv("Z_SEQ")) == frame + 1; }
 #endif
-    if (us >= 0) { glFinish(); usleep(3000); }      /* beide Programme etwa gleich schnell */
+    if (us >= 0) { mic_frame(); glFinish(); usleep(3000); }      /* beide Programme etwa gleich schnell */
     if (padoff && frame >= padoff) { memset(&pad, 0, sizeof pad); padoff = 0; }
     if (getenv("Z_VID") && MF(IMG + 0x9ccf4) < 13) fprintf(stderr, "V %d uhr %u bild %d\n", frame, clk, M32(IMG + 0x2825a4));
     frame++; unsigned e = glGetError(); static int ge; if (e && ge++ < 5) z_log("GL-Fehler %x in Bild %d", e, frame);

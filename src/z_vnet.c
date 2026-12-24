@@ -1,6 +1,7 @@
 /* PS Vita: zwei Vitas verbinden - Ad-hoc, gleiches WLAN oder Internet mit Code (STUN, UPnP, ohne Server).
  * Uebernommen aus RAP-Vita (src/vita_net.cpp, gleicher Urheber) und auf das hier Noetige gekuerzt. Nutzdaten: ganze Datagramme (siehe z_net.c). */
 #include "z_net.h"
+#include "z_chat.h"
 #include <psp2/sysmodule.h>
 #include <psp2/net/net.h>
 #include <psp2/net/netctl.h>
@@ -16,7 +17,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <strings.h>
-enum { PK_HELLO = 1, PK_JOIN, PK_WELCOME, PK_PING, PK_BYE, PK_DATA };
+enum { PK_HELLO = 1, PK_JOIN, PK_WELCOME, PK_PING, PK_BYE, PK_DATA, PK_SIDE = 16 };
 #define NET_PORT  0x5A56
 #define NET_MAGIC 0x5A564954u   /* 'ZVIT' */
 #define ADHOC_ID "ZVIT00001"
@@ -53,7 +54,7 @@ static int stun_packet(const uint8_t *b, int len)
     return 1;
 }
 static void sendpk(const NetAddr *to, int type, const void *d, int len) {
-    static Pk pp[2]; int main_ = type == PK_DATA; Pk *p = &pp[main_];     /* Daten: Spielfaden, alles andere: Netzfaden oder unter Sperre */
+    static Pk pp[4]; int w = type == PK_DATA ? 1 : type == PK_SIDE + SD_VOICE ? 2 : type > PK_SIDE ? 3 : 0; Pk *p = &pp[w];     /* Sprache: Mikrofonfaden, Chat: Spielfaden; Daten: Spielfaden, alles andere: Netzfaden oder unter Sperre */
     p->magic = NET_MAGIC; p->node = my_node; p->type = type; p->n = 0; if (len > (int)sizeof p->data) len = sizeof p->data; p->len = len; if (len > 0) memcpy(p->data, d, len);
     if (vn_mode == 0) {
         if (sock < 0) return; tx_last = sceNetAdhocPdpSend(sock, &to->mac, NET_PORT, p, PKH + len, 0, SCE_NET_ADHOC_F_NONBLOCK); tx_count++;
@@ -87,6 +88,7 @@ static void handle(const NetAddr *from, Pk *p, int len) {
     case PK_WELCOME: if (st == VN_JOIN) { setname(peer_name, p, dl); connected(from); } break;
     case PK_BYE: if (mine) { st = VN_OFF; lost = 1; z_log("Netz: Mitspieler hat getrennt"); } break;
     case PK_DATA: if (mine && rqt - rqh < RQ) { rq[rqt % RQ].n = dl; memcpy(rq[rqt % RQ].d, p->data, dl); __sync_synchronize(); rqt++; } break;
+    default: if (mine && p->type > PK_SIDE) z_side_rx(p->type - PK_SIDE, p->data, dl);
     }
     unlock();
 }
@@ -125,6 +127,7 @@ static int net_thread(SceSize a, void *b) {
     return 0;
 }
 int plat_net_send(const void *b, int n) { if (st != VN_CONN) return -1; sendpk(&peer, PK_DATA, b, n); return n; }
+void plat_side_send(int kind, const void *b, int n) { if (st == VN_CONN) sendpk(&peer, PK_SIDE + kind, b, n); }
 int plat_net_recv(void *b, int max) { if (rqh == rqt) return 0; int n = rq[rqh % RQ].n; if (n > max) n = max; memcpy(b, rq[rqh % RQ].d, n); __sync_synchronize(); rqh++; return n; }
 static void net_base(void) {
     if (inited) return; inited = 1;

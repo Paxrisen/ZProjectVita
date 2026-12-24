@@ -12,6 +12,7 @@ Status: version 1.0. The patcher is still being tested on Windows, there is no p
 - Original 1996 interface and modern interface, switchable at any time; four zoom steps
 - Vita menu (English/German), assignable buttons, sticks, D-pad and touch, 25 medals
 - Multiplayer for two Vitas (red against blue, five maps): ad-hoc, same Wi-Fi or Internet with a code. The game's own, disabled network mode is re-enabled
+- Text chat with an on-screen keyboard in the style of the game (SELECT+R) and voice chat (SELECT+L), neither pauses the game
 
 ## How it works
 There is no ready-made VPK, because it would contain translated game code. The patcher translates **your own** `Z.exe` into native

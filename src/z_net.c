@@ -2,6 +2,7 @@
  * Das Spiel verschickt je Bild ein Paket (8 Byte Kopf + 0x2f8 Byte) und verlaesst sich darauf, dass jedes ankommt. Hier wird deshalb
  * jedes Datagramm mit allen noch nicht bestaetigten Nachrichten gefuellt: geht eines verloren, heilt das naechste die Luecke. */
 #include "z_net.h"
+#include "z_chat.h"
 #define NQ 512
 #define MSG 0x300
 #define MAG 0x315a5654u                  /* 'TVZ1' */
@@ -45,10 +46,10 @@ static u32 stall; static int laststep, home, gone; static u32 lostat;
 void z_mp_start(void) {
     /* Zaehler einer frueheren Partie loeschen, das Spiel tut es nicht */
     static const u32 nul[] = {0xa61a4, 0x280cf0, 0x280cc8, 0x280cf4, 0x281018, 0x280d20}; for (int k = 0; k < 6; k++) M32(IMG + nul[k]) = 0; M8(IMG + 0x280d53) = M8(IMG + 0x28104b) = 0; M32(IMG + 0x9cd9c) = -1; net_reset();
-    z_net_on = z_mp = 1; lostat = 0; home = gone = 0; stall = 0; z_delay = vn_mode == 2 ? 10 : 5; M8(IMG + 0x22b3a2) = 1; M8(IMG + 0x1849fb) = 1; z_log("Mehrspieler: Lobby, Befehle nach %u Schritten", (unsigned)z_delay); }
+    z_net_on = z_mp = 1; lostat = 0; z_chat_start(); home = gone = 0; stall = 0; z_delay = vn_mode == 2 ? 10 : 5; M8(IMG + 0x22b3a2) = 1; M8(IMG + 0x1849fb) = 1; z_log("Mehrspieler: Lobby, Befehle nach %u Schritten", (unsigned)z_delay); }
 /* laeuft auch, waehrend das Spiel auf die Gegenstelle wartet (dann gibt es keine neuen Bilder) */
 static void tick(void) {
-    if (z_net_on && vn_state() != VN_CONN) { z_net_on = 0; gone = 1; lostat = plat_real_ms() | 1; z_log("Mehrspieler: Verbindung weg, Schritt %d, Zustand %d", (int)M32(IMG + 0x281018), (s16)M16(IMG + 0x24d7c4)); }
+    if (z_net_on && vn_state() != VN_CONN) { z_net_on = 0; gone = 1; z_chat_mic(0); z_kb_on = 0; lostat = plat_real_ms() | 1; z_log("Mehrspieler: Verbindung weg, Schritt %d, Zustand %d", (int)M32(IMG + 0x281018), (s16)M16(IMG + 0x24d7c4)); }
     if (gone) {      /* Lobby und Partie zeigen dann die Meldung des Spiels und gehen ins Hauptmenue; bei der Auswertung passiert nichts */
         int z = (s16)M16(IMG + 0x24d7c4); if (z == 0x13 || (z >= 0x1c && z <= 0x1f)) M8(IMG + 0xd0786) = 2; M32(IMG + 0x280d20) = M32(IMG + 0x281018);
     }
@@ -56,12 +57,12 @@ static void tick(void) {
 void z_mp_frame(int inlevel) {
     if (!z_mp) return; int step = M32(IMG + 0x281018); if (step != laststep || !inlevel) { laststep = step; stall = plat_real_ms(); }
     tick(); if (gone && z_in_main) M8(IMG + 0xd0786) = 0;
-    if (z_in_main && !M8(IMG + 0x1849fb) && M8(IMG + 0xd0786) == 0) { if (++home > 20) { z_mp = z_net_on = 0; z_log("Mehrspieler: beendet"); vn_stop(); } } else home = 0;
+    if (z_in_main && !M8(IMG + 0x1849fb) && M8(IMG + 0xd0786) == 0) { if (++home > 20) { z_mp = z_net_on = 0; z_chat_stop(); z_log("Mehrspieler: beendet"); vn_stop(); } } else home = 0;
 }
 int z_mp_lost(void) { return lostat && plat_real_ms() - lostat < 6000; }
 int z_mp_wait(void) { return z_mp && z_net_on && (s16)M16(IMG + 0x24d7c4) == 0x13 && plat_real_ms() - stall > 1500; }
 /* aus der Ereignisschleife: Hinweis zeigen und das Vita-Menue erlauben, solange die Gegenstelle steht */
 void z_mp_idle(void) {
-    static u32 last; if (!z_mp) return; tick(); if (!z_mp_wait() || plat_real_ms() - last < 100) return;
+    static u32 last; if (!z_mp) return; z_chat_tick(); tick(); if (!z_mp_wait() || plat_real_ms() - last < 100) return;
     last = plat_real_ms(); if (z_want_menu) { z_want_menu = 0; z_menu_run(1); } if (z_gl_replay()) { z_overlay(); if (z_showc) z_draw_cursor((int)z_cx, (int)z_cy); plat_present(); }
 }

@@ -1,5 +1,6 @@
 /* Ersatz fuer SDL2, SDL2_mixer (eigener Mischer) und WS2_32 */
 #include "z_net.h"
+#include "z_chat.h"
 #include <stdlib.h>
 #ifdef __vita__
 #include <vorbis/vorbisfile.h>
@@ -45,7 +46,7 @@ void imp_SDL_GetTicks(void) {
 u32 z_hold;
 void imp_SDL_PollEvent(void) {       /* Aufbau wie SDL2 (32 Bit) */
     ZEvent e; u32 p = A(0); z_mp_idle(); if (z_hold && plat_real_ms() - z_hold > 250) z_hold = 0;
-    do { if (!plat_poll(&e)) { RET(0); return; } } while (!z_ui_event(&e) || (e.type == 0x401 && e.btn == 1 && z_main_click(e.x, e.y)));
+    do { if (!plat_poll(&e)) { RET(0); return; } } while (z_chat_click(&e) || !z_ui_event(&e) || (e.type == 0x401 && e.btn == 1 && z_main_click(e.x, e.y)));
     if ((e.type == 0x401 || e.type == 0x402) && z_desel_click(e.type == 0x401, e.btn, e.x, e.y * z_gh / Z_VH)) { RET(0); return; }
     if (e.type == 0x401 || e.type == 0x402) z_hold = plat_real_ms() | 1;      /* Position gilt, bis das Spiel den Klick verarbeitet hat */
     e.y = e.y * z_gh / Z_VH;
@@ -111,7 +112,7 @@ static int mus_frame(Mus *m, int *l, int *r) {     /* linear auf 44100 Hz */
     m->frac += m->rate; return 1;
 }
 void z_mix(s16 *o, int fr) {
-    int mv = zcfg.mus * 256 / 10, sv = zcfg.sfx * 256 / 10; if (z_paused) { if (MF(IMG + 0x9ccf4) < 13) { memset(o, 0, fr * 4); return; } }      /* Video: Ton mit anhalten */
+    int mv = zcfg.mus * 256 / 10, sv = zcfg.sfx * 256 / 10; if (z_paused) { if (MF(IMG + 0x9ccf4) < 13) { memset(o, 0, fr * 4); z_voice_mix(o, fr); return; } }      /* Video: Ton mit anhalten */
     if (mon) mpos += fr;
     for (int i = 0; i < fr; i++) {
         int l = 0, r = 0; if (cur && !mus_frame(cur, &l, &r)) cur = 0; l = l * mv >> 8; r = r * mv >> 8;
@@ -120,4 +121,5 @@ void z_mix(s16 *o, int fr) {
             s = s * sv >> 8; l += s; r += s; if (++ch[k].pos >= ch[k].n * 2) { ch[k].pos = 0; if (ch[k].loops == 0) ch[k].p = 0; else if (ch[k].loops > 0) ch[k].loops--; } }
         o[2 * i] = l > 32767 ? 32767 : l < -32768 ? -32768 : l; o[2 * i + 1] = r > 32767 ? 32767 : r < -32768 ? -32768 : r;
     }
+    z_voice_mix(o, fr);
 }
