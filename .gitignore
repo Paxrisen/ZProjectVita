@@ -19,3 +19,5 @@
 /spiel/
 __pycache__/
 /gen_blk/
+info/out/
+*.log

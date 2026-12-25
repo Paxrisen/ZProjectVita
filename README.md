@@ -5,7 +5,7 @@ Unofficial native PS Vita port of the PC game *Z* by The Bitmap Brothers (GOG ve
 
 > This project is made with AI (Claude). Paxrisen only contributed the ideas and tested on real hardware.
 
-Status: version 1.0. The patcher is still being tested on Windows, there is no public download yet.
+This is the development repository (German notes). **Downloads and guide: [Paxrisen/z-vita](https://github.com/Paxrisen/z-vita)**
 
 ## Features
 - Runs natively at the original game speed, all 20 levels and videos

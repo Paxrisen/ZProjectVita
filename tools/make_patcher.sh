@@ -17,7 +17,7 @@ cp tools/recomp_z.py src/z_rt.h $P/data/
 [ -d build/whl ] || pip download -q --no-deps --platform win_amd64 --only-binary=:all: --python-version 312 -d build/whl capstone==5.0.9 pefile==2024.8.26
 for w in build/whl/*.whl; do python3 -m zipfile -e "$w" $P/data/py; done
 rm -rf $P/data/py/capstone/include $P/data/py/include
-cp patcher/data/patcher.ps1 $P/data/; cp patcher/*.bat patcher/LIESMICH_README.txt THIRD-PARTY-NOTICES.md $P/; cp -r pkg/sce_sys $P/data/pkg/
+cp patcher/data/patcher.ps1 patcher/data/entpacken.py $P/data/; cp patcher/*.bat patcher/LIESMICH_README.txt THIRD-PARTY-NOTICES.md $P/; cp -r pkg/sce_sys $P/data/pkg/
 # Sicherung: kein uebersetzter Spielcode im Paket
 if arm-vita-eabi-nm $P/data/obj/z_main.o | grep -qE ' [Tt] [fo]_4[0-9a-f]{5}$' && arm-vita-eabi-nm $P/data/obj/z_main.o | grep -E ' [Tt] f_4' | awk '{print $3}' | while read f; do grep -qhE "^void $f\(void\)" src/*.c || { echo "Spielcode im Paket: $f"; exit 1; }; done; then :; fi
 (cd build/patcher && rm -f ../Z-Vita-Patcher_$V.zip && zip -qr -9 ../Z-Vita-Patcher_$V.zip Z-Vita-Patcher)

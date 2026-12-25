@@ -298,7 +298,7 @@ static void draw(void) {
         rowh = 1000; snprintf(b, sizeof b, "Z-Vita %s", Z_VERSION); text(X0 + 26, rowy + 4, 1.3f, WH, b); float y = text(X0 + 26, rowy + 46, .95f, OR, T("Erstellt von Paxrisen", "Created by Paxrisen")) * 0 + rowy + 88;
         y = wrap(X0 + 26, y, W0 - 52, .8f, WH, T("Inoffizielle Vita-Umsetzung von „Z“ von The Bitmap Brothers. Benötigt die eigenen Dateien der gekauften GOG-Fassung.", "Unofficial Vita port of \"Z\" by The Bitmap Brothers. Requires your own files from the purchased GOG version.")) + 14;
         y = wrap(X0 + 26, y, W0 - 52, .8f, GR, T("Dieses Projekt steht in keiner Verbindung zu den Rechteinhabern. Alle Rechte am Spiel liegen bei ihnen.", "This project is not affiliated with the rights holders, who own all rights to the game.")) + 14;
-        text(X0 + 26, y, .8f, WH, "github.com/Paxrisen/ZProjectVita"); text(X0 + 26, y + 26, .82f, GR, "vitaGL · Vorbis · VitaSDK · DejaVu Sans");
+        text(X0 + 26, y, .8f, WH, "github.com/Paxrisen/z-vita"); text(X0 + 26, y + 26, .82f, GR, "vitaGL · Vorbis · VitaSDK · DejaVu Sans");
     }
     float fy = Y0 + H0 - 27; if (page == P_MAIN) fy -= 8; text(X0 + 22, fy, .82f, page == P_MAIN ? OR : WH, help); float hw = width(help, .82f), fw = width(foot, .82f); if (hw + fw < W0 - 60) right(X0 + W0 - 22, fy, .82f, GR2, foot);
     z_ovl_end();

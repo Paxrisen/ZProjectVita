@@ -120,4 +120,9 @@ Absturzbericht auswerten: `python3 tools/coredump.py datei.psp2dmp /tmp/c.elf`, 
   erneutes Anklicken (im Original bleibt ein Geschütz gewählt, bis man etwas anderes anklickt). Kampagnenvergleich mit dem Original: 284 von 284 gleich.
 - Mehrspieler läuft laut Nutzer auf der Vita ("Funktioniert", 24.12.2026). Danach neu, **noch nicht auf der Vita getestet**: Textchat mit eigener Tastatur
   und Sprachchat (`src/z_chat.c`, `docs/MEHRSPIELER.md`), Einstellung "Sprachchat", drei neue belegbare Aktionen.
-- Nächster Schritt: Rückmeldung zu Chat und Sprache (Lautstärke, Echo, Verzögerung). Patcher-Test unter Windows steht noch aus, danach Veröffentlichung.
+- Nächster Schritt: Rückmeldung zu Chat und Sprache (Lautstärke, Echo, Verzögerung). Der Patcher hat beim Nutzer unter Windows eine VPK gebaut (25.12.2026).
+- **Veröffentlichung:** öffentliches Repo `Paxrisen/z-vita` (Quellen, README, Release-Text). Abgleich von hier mit `tools/sync_public.sh ../z-vita` (kopiert nur, gelöschte
+  Dateien dort von Hand entfernen); README, docs und LICENSE werden dort gepflegt. Release-Dateien lädt der Nutzer selbst hoch: `Z-Vita-Patcher_1.0.zip` und
+  `Z-Vita-Info_1.0.vpk`. NIE die `Z-Vita_v*.vpk`.
+- **Hinweis-VPK für VitaDB:** `info/` (`python3 info/make_screens.py`, dann `cmake -S info -B build/info && cmake --build build/info`). Eigene Kennung ZVIT00002, damit ein
+  "Update" in VitaDB nicht das fertige Spiel (ZVIT00001) überschreibt. Auf der Vita noch nicht getestet.

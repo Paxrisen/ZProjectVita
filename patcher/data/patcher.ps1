@@ -98,7 +98,14 @@ if (-not (Test-Path $gcc)) {
     $tmp = Join-Path $Cache 'sdktmp'
     if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }
     New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-    Run "$env:SystemRoot\System32\tar.exe" @('-xjf', (Q $tb), '-C', (Q $tmp))
+    # manche Windows-Fassungen haben ein tar ohne bzip2: dann mit Python entpacken / some Windows builds ship tar without bzip2
+    $ok = $false
+    try { $p = Start-Process -FilePath "$env:SystemRoot\System32\tar.exe" -ArgumentList @('-xjf', (Q $tb), '-C', (Q $tmp)) -NoNewWindow -Wait -PassThru; $ok = ($p.ExitCode -eq 0) } catch { }
+    if (-not $ok) {
+        Say "tar kann das Archiv nicht lesen, entpacke mit Python (dauert laenger) ..." "tar cannot read the archive, extracting with Python (takes longer) ..."
+        Remove-Item -Recurse -Force $tmp; New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        Run $py @((Q (Join-Path $Data 'entpacken.py')), (Q $tb), (Q $tmp))
+    }
     $found = Get-ChildItem -Path $tmp -Recurse -Filter 'arm-vita-eabi-gcc.exe' | Select-Object -First 1
     if (-not $found) { Fail "VitaSDK unvollstaendig." "VitaSDK incomplete." }
     if (Test-Path $sdk) { Remove-Item -Recurse -Force $sdk }
